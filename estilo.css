@@ -5391,6 +5391,16 @@ label.pedido-chave{ font-weight:600 }
   overflow-wrap:normal; word-break:keep-all; hyphens:manual;
   font-size:11px; font-size:clamp(9.5px, 14.5cqi, 13px); line-height:1.15;
 }
+/* QUANDO NEM ASSIM CABE: DUAS FILEIRAS DE DOIS. Em tela de 320px, com uma
+   letra mais larga que a nossa (a do celular da pessoa, ou a letra aumentada
+   nas configurações), "Pagamentos" e "Informações" passavam da borda do botão
+   mesmo no tamanho mínimo. Abaixo de 320px de fileira, os quatro viram 2 × 2,
+   e cada botão fica com o dobro da largura. Quem decide é a largura da própria
+   fileira (#capaInfo), e não a da tela: a letra aumentada também conta. */
+#capaInfo{ container-type:inline-size; container-name:atalhos }
+@container atalhos (max-width:319px){
+  .recursos-4{ grid-template-columns:repeat(2, minmax(0, 1fr)) }
+}
 
 .sv-cartao-ficha{
   display:inline-block; margin-top:6px; font-size:12.5px; font-weight:600;
