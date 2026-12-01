@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 T=tests/senha-link.test.mjs
 export PLAYWRIGHT=${PLAYWRIGHT:-/opt/node22/lib/node_modules/playwright}
 
-ARQS="nova-senha.html dados.js"
+ARQS="nova-senha.html dados.js supabase/emails/redefinir-senha.html"
 for a in $ARQS; do cp "$a" "/tmp/msl-$(basename "$a")"; done
 restaurar(){
   for a in $ARQS; do cp "/tmp/msl-$(basename "$a")" "$a"; done
@@ -113,6 +113,26 @@ troca nova-senha.html \
   "  a.href = VOLTA; a.textContent = 'Voltar para o salão';" \
   "" \
   && rodar "o caminho de volta é a tela de entrar do painel"
+
+echo "11. o modelo do e-mail volta ao link que se gasta ao abrir"
+troca supabase/emails/redefinir-senha.html \
+  '{{ .RedirectTo }}#token_hash={{ .TokenHash }}&type=recovery' \
+  '{{ .ConfirmationURL }}' \
+  && rodar "o antivírus gasta o link antes da pessoa"
+
+echo "12. o modelo do e-mail põe o código na query, e não no #"
+troca supabase/emails/redefinir-senha.html \
+  '{{ .RedirectTo }}#token_hash=' \
+  '{{ .RedirectTo }}?token_hash=' \
+  && rodar "o código sai do navegador e a tela não o acha"
+
+echo "13. o envio que falha do lado de lá volta a ser \"confira a conexão\""
+troca nova-senha.html \
+  "    } else if(e.status >= 500){
+      // O envio do e-mail falhou do lado de lá (ver entrar.html → esqueci)." \
+  "    } else if(false){
+      // O envio do e-mail falhou do lado de lá (ver entrar.html → esqueci)." \
+  && rodar "a pessoa vai olhar o wi-fi quando quem falhou foi o envio do e-mail"
 
 echo ""
 echo "$morta mortas, $viva vivas"

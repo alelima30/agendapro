@@ -374,35 +374,20 @@ for conferir e desmoraliza a lista toda.
    sempre é da pessoa: leitores de e-mail com antivírus (Outlook, Hotmail)
    visitam o link antes dela, e ela chega em "link inválido ou vencido". A
    `nova-senha.html` aceita um link que só leva o código e o gasta quando a
-   pessoa toca em Salvar. Para ligar, em Authentication → Emails → Templates
-   → **Reset password**, troque o assunto por **Trocar sua senha — AgendaPro**
-   (o padrão do Supabase vem em inglês, "Reset Your Password") e o corpo por:
+   pessoa toca em Salvar.
 
-   ```html
-   <h2>Trocar sua senha</h2>
-   <p>Recebemos um pedido para trocar a senha da sua conta.</p>
-   <p><a href="{{ .RedirectTo }}#token_hash={{ .TokenHash }}&type=recovery">Escolher uma senha nova</a></p>
-   <p>O link vale por 1 hora, e só o do e-mail mais recente funciona. Se não foi você que pediu, ignore este e-mail.</p>
-   ```
+   Os modelos prontos, em português, estão em **`supabase/emails/`**: o de
+   senha (com esse link) e o de confirmação de cadastro, com o assunto de
+   cada um. O `LEIAME.md` de lá tem o passo a passo inteiro: o domínio no
+   Resend (DNS no Registro.br), o **SMTP próprio** no Supabase (sem ele, o
+   Supabase só entrega para os e-mails da equipe do projeto, e no máximo 2
+   por hora), onde colar cada modelo e as Redirect URLs.
 
    `{{ .RedirectTo }}` é a `nova-senha.html` (com a volta para o salão,
    quando a cliente pediu pelo link). O código vai depois do `#`, que não
-   sai do navegador. Sem esta troca o link padrão continua funcionando —
-   só sem a proteção.
-
-   Os outros dois que o sistema manda também nascem em inglês. Em
-   **Confirm signup**: assunto **Confirme seu cadastro — AgendaPro**, e no
-   corpo `<h2>Confirme seu cadastro</h2><p>Toque no link para confirmar o seu
-   e-mail e entrar no AgendaPro.</p><p><a href="{{ .ConfirmationURL }}">Confirmar
-   meu e-mail</a></p>`. Em **Change email address**: assunto **Confirme o seu
-   novo e-mail — AgendaPro**, e no corpo `<h2>Confirme o novo e-mail</h2><p>Recebemos
-   um pedido para trocar o e-mail da sua conta para {{ .NewEmail }}.</p><p><a
-   href="{{ .ConfirmationURL }}">Confirmar a troca</a></p><p>Se não foi você,
-   ignore este e-mail.</p>`.
-
-   E-mail para qualquer cliente exige **SMTP próprio** (Authentication →
-   Emails → SMTP Settings): sem ele, o Supabase só entrega para os e-mails
-   da equipe do projeto, e no máximo 2 por hora.
+   sai do navegador. Sem o modelo, o link padrão continua funcionando —
+   só sem a proteção. O `tests/senha-link.test.mjs` monta o link a partir
+   do arquivo do modelo.
 
 ### O que deixou de faltar
 

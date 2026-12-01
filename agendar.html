@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Agendar — AgendaPro</title>
+<title>Agendar | AgendaPro</title>
 <meta name="description" content="Agende seu horário no salão pelo celular, 24 horas por dia." />
 <meta name="theme-color" content="#FFFFFF" />
 <link rel="manifest" href="manifest.webmanifest" />
@@ -7870,6 +7870,9 @@ const curto = nome => {
 };
 
 function identidadeInstalada(s){
+  // A aba do navegador mostra o salão ("Barbearia Lima | Agendar"), e não
+  // o nome do sistema: quem marca está no salão, não no AgendaPro.
+  if(s.nome) document.title = String(s.nome).trim() + ' | Agendar';
   const icone = s.logo || 'icones/icone-192.png';
   const cor = (s.cfg && s.cfg.cor) || s.cor || '#2563EB';
 

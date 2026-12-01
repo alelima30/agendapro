@@ -108,8 +108,8 @@ igual('e-mail que NÃO existe recebe a mesma resposta, palavra por palavra',
    wi-fi, o cabo e o celular, sendo que o que faltava era esperar meio minuto.
 
    O limite não é sobre a conta: vale igual para endereço que existe e para
-   endereço que não existe. Contá-lo não vaza nada. Por isso este é o único
-   motivo de falha que esta tela pode nomear.
+   endereço que não existe. Contá-lo não vaza nada. (O outro motivo que a
+   tela nomeia é o envio que falha do lado de lá, logo abaixo.)
 
    A resposta é fingida aqui de propósito: fazer a bancada limitar de verdade
    deixaria as outras seis chamadas de `recover` deste arquivo instáveis. */
@@ -130,6 +130,40 @@ secao('Pedir o link duas vezes seguidas');
     dito.includes('Espere 35 segundos'));
   verdade('e não manda conferir a conexão, que não tem nada a ver',
     !/conex[aã]o/i.test(dito));
+  await t.close();
+}
+
+/* ── O ENVIO DO E-MAIL FALHA DO LADO DE LÁ ────────────────────────────────
+   No dia em que o Resend foi ligado, o domínio ainda não estava verificado:
+   o Supabase respondeu 500 ("Error sending recovery email") e a tela mandou
+   a dona "verificar a conexão". A internet dela estava ótima.
+
+   Contar que o ENVIO falhou não diz nada a mais sobre a conta: para endereço
+   sem conta o Supabase nem tenta mandar, e a diferença entre o erro e o "se
+   existir uma conta" já existia com a frase velha. A frase nova só deixa de
+   mandar a pessoa procurar no lugar errado. E sem resposta nenhuma (a rede
+   caiu de verdade), continua a conexão. */
+secao('O envio do e-mail falha do lado de lá');
+{
+  const t = await ctx.newPage();
+  await t.route('**/auth/v1/recover**', r => r.fulfill({ status: 500,
+    contentType: 'application/json',
+    body: JSON.stringify({ code: 500, error_code: 'unexpected_failure',
+      msg: 'Error sending recovery email' }) }));
+  await t.goto(BASE + '/entrar.html'); await t.waitForTimeout(3600);
+  await t.fill('#email', EMAIL);
+  await t.click('.esqueci');
+  await t.waitForTimeout(1200);
+  const dito = (await t.textContent('#recado')).replace(/\s+/g, ' ').trim();
+  verdade('diz que o e-mail não saiu, e não manda conferir a conexão — '
+          + JSON.stringify(dito.slice(0, 60)),
+    /O e-mail não saiu agora/.test(dito) && !/conex[aã]o/i.test(dito));
+  await t.unroute('**/auth/v1/recover**');
+  await t.route('**/auth/v1/recover**', r => r.abort('internetdisconnected'));
+  await t.click('.esqueci');
+  await t.waitForTimeout(1200);
+  const semRede = (await t.textContent('#recado')).replace(/\s+/g, ' ').trim();
+  verdade('sem rede de verdade, aí sim: a conexão', /conex[aã]o/i.test(semRede), semRede);
   await t.close();
 }
 

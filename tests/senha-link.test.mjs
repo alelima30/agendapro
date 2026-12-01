@@ -15,9 +15,10 @@
         recusado;
      4. pedir outro link na própria tela, com a volta para o salão junto, e
         o limite de envio dito como "espere";
-     5. o link com código (modelo de e-mail com {{ .TokenHash }}): abrir não
-        gasta — só o Salvar; o segundo Salvar com o mesmo link é recusado; e
-        o link mais velho deixa de valer quando ela pede outro;
+     5. o link com código (modelo de e-mail com {{ .TokenHash }}, montado a
+        partir de supabase/emails/redefinir-senha.html): abrir não gasta — só
+        o Salvar; o segundo Salvar com o mesmo link é recusado; e o link mais
+        velho deixa de valer quando ela pede outro;
      6. nenhum erro de JavaScript.
    =========================================================================== */
 import fs from 'node:fs';
@@ -175,6 +176,18 @@ secao('4. Pedir outro link na própria tela');
   verdade('no limite por hora: "espere alguns minutos", pelo código, sem depender da frase',
     /Espere alguns minutos/.test(dito2) && !/conex/.test(dito2), dito2);
   await hora.ctx.close();
+
+  /* O envio do e-mail que falha do lado de lá (SMTP recusou): o Supabase
+     responde 500, e a frase é do envio, não da conexão (ver senha.test.mjs). */
+  const smtp = await abrir(COM_VOLTA + VENCIDO);
+  await smtp.p.route('**/auth/v1/recover**', r => r.fulfill({ status: 500, contentType: 'application/json',
+    body: JSON.stringify({ code: 500, error_code: 'unexpected_failure', msg: 'Error sending recovery email' }) }));
+  await smtp.p.fill('#emailNovo', EMAIL);
+  await smtp.p.click('#btRepedir'); await smtp.p.waitForTimeout(600);
+  const dito3 = await aviso(smtp.p);
+  verdade('no envio que falha do lado de lá: "o e-mail não saiu", e não "confira a conexão"',
+    /O e-mail não saiu agora/.test(dito3) && !/conex/.test(dito3), dito3);
+  await smtp.ctx.close();
 }
 
 /* ══════════════════════════════════════════════════════════════════════════ */
@@ -187,7 +200,18 @@ secao('5. O link com código: abrir não gasta');
     headers:{ 'Content-Type':'application/json', apikey:'k' }, body: JSON.stringify({ email: EMAIL }) });
   const hash = (await pescar()).token_hash;
   verdade('a bancada deu dois códigos diferentes', !!velho && !!hash && velho !== hash);
-  const LINK = COM_VOLTA + '#token_hash=' + hash + '&type=recovery';
+
+  /* O link é o do MODELO de e-mail que se cola no Supabase
+     (supabase/emails/redefinir-senha.html), com as duas variáveis que o
+     Supabase preenche. Mudou o formato lá, este teste reprova antes de o
+     modelo ir para o painel. */
+  const MODELO = fs.readFileSync(path.join(RAIZ, 'supabase', 'emails', 'redefinir-senha.html'), 'utf8');
+  const hrefs = [...MODELO.matchAll(/href="([^"]*)"/g)].map(x => x[1]).filter(h => h.includes('{{'));
+  igual('o modelo do e-mail tem um link só, com o código, e não o link que se gasta ao abrir',
+    [hrefs.length, /\{\{ \.TokenHash \}\}/.test(hrefs[0] || ''), /ConfirmationURL/.test(MODELO)], [1, true, false]);
+  const doModelo = (volta, codigo) => (hrefs[0] || '')
+    .replace('{{ .RedirectTo }}', volta).replace('{{ .TokenHash }}', codigo).replace(/&amp;/g, '&');
+  const LINK = doModelo(COM_VOLTA, hash);
 
   const A = await abrir(LINK);
   igual('abrir: o formulário aparece, o código sai da barra, e NADA é gasto',
@@ -214,14 +238,14 @@ secao('5. O link com código: abrir não gasta');
     /não vale mais/.test(await aviso(B.p)) && await visivel(B.p, 'repedir') && !(await visivel(B.p, 'form')), await aviso(B.p));
   await A.ctx.close(); await B.ctx.close();
 
-  const V = await abrir(COM_VOLTA + '#token_hash=' + velho + '&type=recovery');
+  const V = await abrir(doModelo(COM_VOLTA, velho));
   await V.p.fill('#senha', 'outrasenha99'); await V.p.fill('#senha2', 'outrasenha99');
   await V.p.click('#btSalvar'); await V.p.waitForTimeout(1200);
   verdade('o link do e-mail mais velho deixou de valer quando ela pediu outro',
     /só o último vale/.test(await aviso(V.p)), await aviso(V.p));
   await V.ctx.close();
 
-  const R = await abrir(BASE + '/index.html#token_hash=' + hash + '&type=recovery');
+  const R = await abrir(doModelo(BASE + '/index.html', hash));
   await R.p.waitForTimeout(800);
   igual('caindo na raiz do site, o link com código ainda chega à tela de senha', new URL(R.p.url()).pathname, '/nova-senha.html');
   await R.ctx.close();

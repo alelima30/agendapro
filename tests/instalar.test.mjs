@@ -144,10 +144,14 @@ const man = await cp.evaluate(async () => {
   return { nome: j.name, curto: j.short_name, inicio: j.start_url,
            tema: j.theme_color, icones: (j.icons || []).length,
            enderecos: [j.start_url, j.scope, ...(j.icons || []).map(i => i.src)],
-           apple: (document.querySelector('meta[name="apple-mobile-web-app-title"]') || {}).content };
+           apple: (document.querySelector('meta[name="apple-mobile-web-app-title"]') || {}).content,
+           aba: document.title };
 });
 verdade('a página monta um manifesto próprio', !!man, 'continuou no do sistema');
 igual('com o nome do salão', man && man.nome, 'Barbearia do Zé');
+/* A aba do navegador também é do salão, sem travessão: quem marca está no
+   salão, não no AgendaPro. */
+igual('e a aba do navegador mostra o salão', man && man.aba, 'Barbearia do Zé | Agendar');
 verdade('e abrindo NO SALÃO, não no painel do dono',
   man && man.inicio.includes('salao=' + SLUG) && !man.inicio.includes('app.html'),
   JSON.stringify(man && man.inicio));

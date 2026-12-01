@@ -10,7 +10,7 @@
      salao pode querer o agendamento dentro do proprio site. -->
 <script>if(window.top!==window.self){document.documentElement.style.display='none';try{window.top.location.replace(window.location.href);}catch(e){}}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Nova senha — AgendaPro</title>
+<title>Nova senha | AgendaPro</title>
 <meta name="description" content="Escolha uma senha nova para entrar no painel." />
 <meta name="theme-color" content="#FFFFFF" />
 <meta name="robots" content="noindex" />
@@ -257,6 +257,11 @@ async function pedirOutro(){
         + ' para pedir de novo.</b>Há um limite de e-mails seguidos — não é '
         + 'erro seu, e o pedido anterior pode já estar a caminho. Confira a '
         + 'caixa de entrada e o lixo eletrônico.');
+    } else if(e.status >= 500){
+      // O envio do e-mail falhou do lado de lá (ver entrar.html → esqueci).
+      mostrar('ruim', '<b>O e-mail não saiu agora.</b>Quem falhou foi o envio do '
+        + 'e-mail, do nosso lado, e não a sua internet. Tente de novo em alguns '
+        + 'minutos.');
     } else {
       mostrar('ruim', '<b>Não consegui enviar agora.</b>Verifique a conexão e '
         + 'tente de novo em instantes.');

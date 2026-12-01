@@ -10,7 +10,7 @@
      salao pode querer o agendamento dentro do proprio site. -->
 <script>if(window.top!==window.self){document.documentElement.style.display='none';try{window.top.location.replace(window.location.href);}catch(e){}}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Entrar — AgendaPro</title>
+<title>Entrar | AgendaPro</title>
 <meta name="description" content="Entre no painel do seu salão, barbearia ou estúdio." />
 <meta name="theme-color" content="#0F172A" />
 <link rel="manifest" href="manifest.webmanifest" />
@@ -577,6 +577,15 @@ async function esqueci(){
         + ' para pedir de novo.</b> O Supabase limita quantos e-mails saem '
         + 'seguidos — não é erro seu, e o pedido anterior pode já estar a '
         + 'caminho. Confira a caixa de entrada e o lixo eletrônico.');
+    } else if(e.status >= 500){
+      /* O pedido CHEGOU, e quem falhou foi o envio do e-mail, do lado de lá:
+         o SMTP (Resend) recusou, o domínio ainda não foi verificado, o
+         limite do plano acabou. Mandar conferir a conexão é mandar procurar
+         no lugar errado — foi o que aconteceu no dia em que o Resend foi
+         ligado. Sem `status` (fetch que nem saiu), continua a conexão. */
+      mostrar('ruim', '<b>O e-mail não saiu agora.</b> Quem falhou foi o envio do '
+        + 'e-mail, do nosso lado, e não a sua internet. Tente de novo em alguns '
+        + 'minutos.');
     } else {
       mostrar('ruim', '<b>Não consegui enviar agora.</b> Verifique a conexão e '
         + 'tente de novo em instantes.');
