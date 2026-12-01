@@ -262,6 +262,10 @@ secao('5. O service worker mostra o aviso, e o toque abre a agenda');
   e('o aviso aparece com o título e a linha do recado',
     mostrados.length === 1 && mostrados[0].t === recado.titulo && mostrados[0].o.body === recado.corpo);
   e('com o ícone do AgendaPro', mostrados[0].o.icon === './icones/icone-192.png');
+  e('fica na tela até alguém tocar, com vibração longa (como no PediHub): '
+      + JSON.stringify([mostrados[0].o.requireInteraction, mostrados[0].o.vibrate]),
+    mostrados[0].o.requireInteraction === true && Array.isArray(mostrados[0].o.vibrate)
+    && mostrados[0].o.vibrate.reduce((a, b) => a + b, 0) >= 1200);
   ouvintes.push({ data: { json: () => { throw new Error('ilegível'); } }, waitUntil: x => { espera = x; } });
   await espera;
   e('recado ilegível ainda mostra um aviso (push mudo faz o Chrome reclamar)',

@@ -122,7 +122,12 @@ self.addEventListener('push', ev => {
     badge: './icones/icone-192.png',
     tag: String(r.tag || 'agendapro'),
     data: { url: typeof r.url === 'string' && r.url.startsWith('./') ? r.url : './app.html' },
-    vibrate: [180, 80, 180],
+    /* Horário novo, cliente que cancelou, pedido: não pode passar batido. O
+       aviso fica na tela até alguém tocar nele (no Android e no computador),
+       e a vibração é mais longa — como no PediHub. Cada aviso tem a própria
+       `tag` (agendapro-<id>), então um não engole o outro. */
+    requireInteraction: true,
+    vibrate: [400, 150, 400, 150, 400],
   }));
 });
 

@@ -108,6 +108,13 @@ troca app.html \
   "    void sub;" \
   && rodar "desliga na tela e o celular continua tocando"
 
+echo "10. o aviso some sozinho da tela, com vibração curta"
+troca sw.js \
+  "    requireInteraction: true,
+    vibrate: [400, 150, 400, 150, 400]," \
+  "    vibrate: [180, 80, 180]," \
+  && rodar "o horário novo passa batido"
+
 echo
 echo "morreram $morta · sobreviveram $viva · não rodaram $perdida"
 [ "$viva" -eq 0 ] && [ "$perdida" -eq 0 ]
