@@ -372,7 +372,9 @@ secao('9. Tocar na cliente do pacote: todos os horários, o pagamento e o que re
     info: document.getElementById('pkDetInfo').innerText.replace(/\s+/g, ' ') }));
   const kpi = r => Number((det.kpis.find(k => k[0] === r) || [])[1]);
   igual('abre a Maria, com cada horário do pacote (data, hora, serviço, quem atende e a situação)',
-    [det.titulo, det.linhas.length, det.linhas.every(l => /ter \d\d\/\d\d · 14:00/.test(l) && /Mão/.test(l) && /Ju Unhas/.test(l))],
+    // O horário que cai no ano seguinte leva o ano ("ter 05/01/2027 · 14:00"):
+    // em dezembro, o pacote de 4 terças atravessa a virada.
+    [det.titulo, det.linhas.length, det.linhas.every(l => /ter \d\d\/\d\d(\/\d{4})? · 14:00/.test(l) && /Mão/.test(l) && /Ju Unhas/.test(l))],
     ['Maria Souza', Object.values(banco4).reduce((t, x) => t + x.n, 0), true]);
   igual('   as contas batem com o banco: feitas, faltas, marcadas e o que resta',
     [kpi('feitas'), kpi('faltas'), kpi('marcadas'), kpi('restam para marcar')],
