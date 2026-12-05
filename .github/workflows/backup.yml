@@ -5,6 +5,17 @@
 # por 30 dias (Actions → esta corrida → Artifacts). Restaurar: supabase/BACKUP.md.
 # Também roda no botão: Actions → "Backup do banco" → Run workflow.
 #
+# Depois de guardar, toda noite:
+#   · PROVA a cópia (supabase/backup-prova.sh): destranca com a BACKUP_SENHA
+#     e restaura num Postgres descartável desta mesma máquina, conferindo que
+#     cada tabela volta com as linhas que estão na cópia. O banco do ar não é
+#     tocado. Se a prova falhar, a corrida fica vermelha e o GitHub avisa.
+#   · aos DOMINGOS (e sempre no botão), copia também as FOTOS E VÍDEOS do
+#     Storage (supabase/backup-fotos.sh), trancadas com a mesma senha, e
+#     guarda por 35 dias. Uma vez por semana, e não toda noite: cada cópia
+#     baixa todas as fotos, e isso gasta a franquia de transferência do plano
+#     grátis do Supabase. Não precisa de segredo novo: o balde é público.
+#
 # O QUE PRECISA, UMA VEZ (Settings → Secrets and variables → Actions):
 #   SUPABASE_DB_URL  o endereço do banco: Supabase → Connect → "Session
 #                    pooler", com a senha do banco no lugar de [YOUR-PASSWORD]
@@ -39,6 +50,21 @@ jobs:
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       BACKUP_SENHA: ${{ secrets.BACKUP_SENHA }}
+    # O Postgres descartável da prova: nasce vazio com a corrida e some com
+    # ela. A senha dele não é segredo (ninguém de fora alcança esta máquina).
+    services:
+      prova:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: prova-descartavel
+          POSTGRES_DB: prova
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Os segredos estão guardados?
         run: |
@@ -63,6 +89,7 @@ jobs:
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
 
       - name: Copiar e trancar
+        id: copia
         run: |
           # O mesmo dia no nome do arquivo e no do artefato, mesmo à meia-noite.
           export DIA="$(TZ=America/Sao_Paulo date +%Y-%m-%d)"
@@ -77,4 +104,31 @@ jobs:
           retention-days: 30
           if-no-files-found: error
           # Já vai trancado (e cifrado não comprime): zipar de novo é tempo à toa.
+          compression-level: 0
+
+      # A prova roda depois de a cópia estar guardada: se ela falhar, a cópia
+      # do dia continua nos Artifacts.
+      - name: Provar que a cópia volta (destrancar e restaurar num banco de teste)
+        if: ${{ !cancelled() && steps.copia.outcome == 'success' }}
+        run: bash supabase/backup-prova.sh "saida/agendapro-${DIA}.dump.gpg" "postgresql://postgres:prova-descartavel@localhost:5432/prova"
+
+      - name: Fotos e vídeos (aos domingos, e sempre no botão)
+        id: fotos
+        if: ${{ !cancelled() && steps.copia.outcome == 'success' }}
+        run: |
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] && [ "$(TZ=America/Sao_Paulo date +%u)" != "7" ]; then
+            echo "Hoje não é domingo: as fotos e vídeos são copiados aos domingos (ou no botão Run workflow)."
+            exit 0
+          fi
+          bash supabase/backup-fotos.sh saida
+
+      - name: Guardar as fotos por 35 dias
+        if: ${{ !cancelled() && steps.fotos.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotos-${{ env.DIA }}
+          path: saida/agendapro-fotos-${{ env.DIA }}.tar.gpg
+          retention-days: 35
+          # Dia sem fotos (não é domingo, ou o Storage está vazio): nada a guardar.
+          if-no-files-found: ignore
           compression-level: 0

@@ -7,8 +7,15 @@ que a cópia tem os dados da agenda, **tranca com a sua senha** e guarda por
 
 O que entra: tudo do sistema (`public`: salões, agenda, clientes, serviços,
 assinaturas…), as contas de login (`auth`) e o registro das fotos
-(`storage`). Os **arquivos** das fotos ficam no armazenamento do Supabase e
-não entram nesta cópia.
+(`storage`). Os **arquivos** das fotos e vídeos têm uma cópia à parte, uma
+vez por semana (veja **As fotos e vídeos**, abaixo).
+
+**E toda noite a cópia é provada:** logo depois de guardar, o robô destranca
+a cópia com a sua senha e restaura num banco de teste, descartável, dentro da
+própria máquina do GitHub. Confere que cada tabela volta com as mesmas linhas
+que estão na cópia. O banco do ar não é tocado. Se a prova falhar, a corrida
+fica vermelha e o GitHub manda e-mail. Quem faz é o
+`supabase/backup-prova.sh`.
 
 ## Ligar (uma vez)
 
@@ -43,6 +50,39 @@ Se uma noite falhar, o GitHub manda um e-mail para você.
 **Actions → Backup do banco →** clique na corrida do dia → **Artifacts →
 backup-AAAA-MM-DD**. Baixa um `.zip` com o arquivo
 `agendapro-AAAA-MM-DD.dump.gpg` dentro — trancado.
+
+Na mesma corrida, o passo **"Provar que a cópia volta"** mostra o resultado
+da prova da noite.
+
+## As fotos e vídeos
+
+Aos **domingos** (e sempre que alguém roda o backup no botão **Run
+workflow**), o robô baixa todas as fotos e vídeos do Storage (logo, capa,
+fotos dos serviços, galeria), tranca num pacote só com a **mesma senha** do
+backup e guarda por **35 dias**, em **Artifacts → fotos-AAAA-MM-DD** (o
+arquivo `agendapro-fotos-AAAA-MM-DD.tar.gpg`). Quem faz é o
+`supabase/backup-fotos.sh`.
+
+- **Por que uma vez por semana:** cada cópia baixa todas as fotos do
+  Supabase, e o plano grátis tem uma franquia de transferência por mês, a
+  mesma que mostra as fotos para as clientes no link. Foto muda pouco; baixar
+  tudo todo dia gastaria essa franquia à toa. Se as fotos passarem de 1,5 GB,
+  a cópia para sem baixar nada e avisa.
+- **Não precisa de chave nova:** o balde das fotos é público (é o que o link
+  de agendamento usa), e a lista dos arquivos sai do banco, com o mesmo
+  `SUPABASE_DB_URL`.
+
+Para restaurar as fotos (trabalho técnico, junto de quem cuida do sistema):
+
+```bash
+# Destrancar e abrir o pacote (pede a BACKUP_SENHA)
+gpg --decrypt agendapro-fotos-AAAA-MM-DD.tar.gpg | tar -xf -
+```
+
+Sai uma pasta `fotos/salao/` com uma pasta por salão, no mesmo caminho que
+o Storage usa. Num projeto novo, crie o balde `salao` (o `00_tudo.sql` cria)
+e envie as pastas para ele mantendo os mesmos caminhos: o banco já aponta
+para eles.
 
 ## Restaurar
 

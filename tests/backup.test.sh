@@ -105,4 +105,67 @@ d=$($P -d "$DESTINO" -c "select count(*) from auth.users" 2>/dev/null)
 e "e as contas de login também ($a)" "$([ -n "$d" ] && [ "$a" = "$d" ] && echo 1)" "na cópia: '$d'"
 
 echo ""
+echo "5. A prova de toda noite (supabase/backup-prova.sh)"
+PROVA=backup_prova
+PROVA_URL="postgresql://$U@/$PROVA?host=$H&port=$PT"
+novo_banco(){ $P -d postgres -c "drop database if exists $PROVA;" -c "create database $PROVA;" >/dev/null 2>&1; }
+novo_banco
+s=$(BACKUP_SENHA="$SENHA" bash supabase/backup-prova.sh "$TMP/b/agendapro-teste.dump.gpg" "$PROVA_URL" 2>&1); r=$?
+e "destranca, restaura num banco vazio e passa" "$([ $r -eq 0 ] && echo "$s" | grep -q 'voltaram com as mesmas linhas' && echo 1)" "$s"
+e "o horário marcado está lá, com a cliente e a hora" \
+  "$([ "$($P -d "$PROVA" -c "select c.nome || ' ' || to_char(a.inicio at time zone 'America/Sao_Paulo', 'HH24:MI')
+          from public.agendamentos a join public.clientes c on c.id = a.cliente_id where a.id = '$AGE'" 2>/dev/null)" \
+       = "Maria Backup 10:00" ] && echo 1)"
+e "o registro (público no GitHub) não traz dado nenhum: nem cliente, nem quantos salões" \
+  "$(echo "$s" | grep -q 'Maria Backup\|11977770000\|salões\|clientes' || echo 1)" "$s"
+novo_banco
+s=$(BACKUP_SENHA="outra-frase-errada-qualquer" bash supabase/backup-prova.sh "$TMP/b/agendapro-teste.dump.gpg" "$PROVA_URL" 2>&1); r=$?
+e "com a senha errada, reprova e diz que não destrancou" "$([ $r -ne 0 ] && echo "$s" | grep -q 'NÃO destrancou' && echo 1)" "$s"
+# Uma tabela que não volta: o banco de teste já tem um "saloes" de outro
+# formato, e os salões da cópia não entram nele.
+novo_banco
+$P -d "$PROVA" -c "create table public.saloes (outra_coisa text);" >/dev/null 2>&1
+s=$(BACKUP_SENHA="$SENHA" bash supabase/backup-prova.sh "$TMP/b/agendapro-teste.dump.gpg" "$PROVA_URL" 2>&1); r=$?
+e "dado que não volta reprova, dizendo a tabela" "$([ $r -ne 0 ] && echo "$s" | grep -q 'public.saloes' && echo 1)" "$s"
+e "e nem assim mostra o texto dos avisos (pode citar um dado)" \
+  "$(echo "$s" | grep -q 'Maria Backup\|ERROR\|Command was' || echo 1)" "$s"
+e "o script nunca imprime o arquivo de avisos, só conta" \
+  "$(grep -nE '(cat|head|tail|sed|less|grep -[A-Z])[^|]*avisos\.txt' supabase/backup-prova.sh >/dev/null || echo 1)"
+$P -d postgres -c "drop database if exists $PROVA;" >/dev/null 2>&1
+
+echo ""
+echo "6. As fotos e vídeos (supabase/backup-fotos.sh)"
+BANCADA="${BANCADA:-http://127.0.0.1:8123}"
+FOTO="$SAL/logo.webp"; VIDEO="$SAL/galeria vídeo.mp4"
+head -c 3000 /dev/urandom > "$TMP/logo.webp"; head -c 5000 /dev/urandom > "$TMP/video.mp4"
+curl -s -o /dev/null -X POST --data-binary @"$TMP/logo.webp" -H "Content-Type: image/webp" \
+  "$BANCADA/storage/v1/object/salao/$SAL/logo.webp"
+curl -s -o /dev/null -X POST --data-binary @"$TMP/video.mp4" -H "Content-Type: video/mp4" \
+  "$BANCADA/storage/v1/object/salao/$SAL/galeria%20v%C3%ADdeo.mp4"
+# E um registro cujo arquivo não está no Storage: avisa, mas não derruba.
+$P -d "$B" -c "insert into storage.objects (bucket_id, name) values
+  ('salao', '$FOTO'), ('salao', '$VIDEO'), ('salao', '$SAL/sumiu.webp');" >/dev/null
+limpar_fotos(){ $P -d "$B" -c "delete from storage.objects where name like '$SAL/%';" >/dev/null 2>&1; }
+s=$(SUPABASE_DB_URL="" BACKUP_SENHA="$SENHA" bash supabase/backup-fotos.sh "$TMP/f" 2>&1); r=$?
+e "sem o endereço do banco, para dizendo o que falta" "$([ $r -ne 0 ] && echo "$s" | grep -q 'SUPABASE_DB_URL' && echo 1)" "$s"
+s=$(SUPABASE_URL="$BANCADA" SUPABASE_DB_URL="$URL" BACKUP_SENHA="$SENHA" FOTOS_TETO_MB=-1 DIA=teste \
+    bash supabase/backup-fotos.sh "$TMP/f" 2>&1); r=$?
+e "passou do teto de tamanho: para sem baixar nada (a franquia do Supabase)" \
+  "$([ $r -ne 0 ] && echo "$s" | grep -q 'franquia' && [ ! -e "$TMP/f/agendapro-fotos-teste.tar.gpg" ] && echo 1)" "$s"
+s=$(SUPABASE_URL="$BANCADA" SUPABASE_DB_URL="$URL" BACKUP_SENHA="$SENHA" DIA=teste \
+    bash supabase/backup-fotos.sh "$TMP/f" 2>&1); r=$?
+e "copiou e trancou num pacote só" "$([ $r -eq 0 ] && [ -s "$TMP/f/agendapro-fotos-teste.tar.gpg" ] && [ "$(ls "$TMP/f" | wc -l)" -eq 1 ] && echo 1)" "$s"
+e "o arquivo que não estava no Storage vira aviso" "$(echo "$s" | grep -q '::warning::1 arquivo' && echo 1)" "$s"
+e "o registro (público) não traz nome de arquivo" "$(echo "$s" | grep -q 'logo.webp\|galeria\|sumiu' || echo 1)" "$s"
+e "trancado, não abre sem a senha" \
+  "$(gpg --batch --quiet --pinentry-mode loopback --passphrase 'outra-senha-qualquer-errada' \
+       --decrypt "$TMP/f/agendapro-fotos-teste.tar.gpg" >/dev/null 2>&1 || echo 1)"
+mkdir -p "$TMP/volta"
+gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 \
+    --decrypt "$TMP/f/agendapro-fotos-teste.tar.gpg" 3<<<"$SENHA" 2>/dev/null | tar -C "$TMP/volta" -xf - 2>/dev/null
+e "com a senha, a foto volta igual, byte a byte" "$(cmp -s "$TMP/logo.webp" "$TMP/volta/fotos/salao/$FOTO" && echo 1)"
+e "e o vídeo também, com espaço e acento no nome" "$(cmp -s "$TMP/video.mp4" "$TMP/volta/fotos/salao/$VIDEO" && echo 1)"
+limpar_fotos
+
+echo ""
 if [ "$ruim" -eq 0 ]; then echo "✓ $ok verificações do backup."; else echo "✗ $ruim de $((ok+ruim)) falharam."; exit 1; fi

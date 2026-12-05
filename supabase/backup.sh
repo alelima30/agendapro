@@ -4,7 +4,8 @@
 #
 #   SUPABASE_DB_URL=... BACKUP_SENHA=... bash supabase/backup.sh [pasta]
 #
-# Quem roda isto todo dia é o .github/workflows/backup.yml. Restaurar está no
+# Quem roda isto todo dia é o .github/workflows/backup.yml, que logo depois
+# prova a cópia (supabase/backup-prova.sh). Restaurar está no
 # supabase/BACKUP.md.
 #
 # ── POR QUE EXISTE ─────────────────────────────────────────────────────────
@@ -16,7 +17,8 @@
 #   public   tudo do sistema: salões, agenda, clientes, serviços, assinaturas…
 #   auth     as contas de login (para quem entra continuar entrando)
 #   storage  o registro das fotos (os ARQUIVOS das fotos moram fora do banco,
-#            no armazenamento do Supabase, e não entram aqui)
+#            no armazenamento do Supabase: quem os copia, uma vez por semana,
+#            é o supabase/backup-fotos.sh)
 # O resto (cron, extensões, os esquemas internos do Supabase) é recriado
 # colando o 00_tudo.sql e o LIGAR-WHATSAPP.sql.
 #
