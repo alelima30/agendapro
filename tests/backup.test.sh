@@ -146,8 +146,20 @@ curl -s -o /dev/null -X POST --data-binary @"$TMP/video.mp4" -H "Content-Type: v
 $P -d "$B" -c "insert into storage.objects (bucket_id, name) values
   ('salao', '$FOTO'), ('salao', '$VIDEO'), ('salao', '$SAL/sumiu.webp');" >/dev/null
 limpar_fotos(){ $P -d "$B" -c "delete from storage.objects where name like '$SAL/%';" >/dev/null 2>&1; }
+# O endereço do projeto: o da linha `url` do config.js, lido como o navegador
+# lê. A primeira versão pegou o endereço de EXEMPLO do comentário do topo, e
+# a primeira corrida de verdade falhou nas 64 fotos.
+esperado=$(node -e "global.window = {}; require('./config.js'); process.stdout.write(String(window.AGENDAPRO.url || ''))")
+achado=$(env -u SUPABASE_URL bash supabase/backup-fotos.sh --endereco)
+e "o endereço do projeto é o da linha url do config.js, e não o exemplo do comentário" \
+  "$([ -n "$achado" ] && [ "$achado" = "$esperado" ] && echo 1)" "achou '$achado'; o config.js diz '$esperado'"
 s=$(SUPABASE_DB_URL="" BACKUP_SENHA="$SENHA" bash supabase/backup-fotos.sh "$TMP/f" 2>&1); r=$?
 e "sem o endereço do banco, para dizendo o que falta" "$([ $r -ne 0 ] && echo "$s" | grep -q 'SUPABASE_DB_URL' && echo 1)" "$s"
+# Nada vem (endereço sem ninguém atendendo): reprova dizendo o motivo.
+s=$(SUPABASE_URL="http://127.0.0.1:9" SUPABASE_DB_URL="$URL" BACKUP_SENHA="$SENHA" DIA=teste \
+    bash supabase/backup-fotos.sh "$TMP/f" 2>&1); r=$?
+e "nenhuma foto veio: reprova dizendo o motivo (não conectou), sem guardar nada" \
+  "$([ $r -ne 0 ] && echo "$s" | grep -q 'não conectou em 127.0.0.1:9' && [ ! -e "$TMP/f/agendapro-fotos-teste.tar.gpg" ] && echo 1)" "$s"
 s=$(SUPABASE_URL="$BANCADA" SUPABASE_DB_URL="$URL" BACKUP_SENHA="$SENHA" FOTOS_TETO_MB=-1 DIA=teste \
     bash supabase/backup-fotos.sh "$TMP/f" 2>&1); r=$?
 e "passou do teto de tamanho: para sem baixar nada (a franquia do Supabase)" \

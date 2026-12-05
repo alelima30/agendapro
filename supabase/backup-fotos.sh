@@ -32,19 +32,26 @@
 set -euo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# O endereço do projeto é o do config.js, que já é público (é ele que o
+# navegador usa): a linha `url: '...'`, e SÓ ela. ⚠ O comentário do topo do
+# config.js mostra um endereço de EXEMPLO (https://xxxxxxxx.supabase.co), e
+# a primeira versão deste script pegou o primeiro endereço do arquivo, que
+# era esse: as 64 fotos falharam na primeira corrida de verdade.
+# SUPABASE_URL troca, para a bancada de testes. `--endereco` só mostra qual
+# endereço seria usado (o tests/backup.test.sh confere com o do config.js).
+BASE="${SUPABASE_URL:-$(grep -oP "^\s*url\s*:\s*'\Khttps://[a-z0-9]+\.supabase\.co(?=')" "$RAIZ/config.js" | head -1 || true)}"
+if [ "${1:-}" = "--endereco" ]; then echo "$BASE"; exit 0; fi
+if [ -z "$BASE" ] || [[ "$BASE" == *xxxxxxxx* ]]; then
+  echo "::error::Não achei o endereço do projeto na linha url do config.js (url: 'https://....supabase.co')." >&2
+  exit 1
+fi
+
 if [ -z "${SUPABASE_DB_URL:-}" ] || [ -z "${BACKUP_SENHA:-}" ]; then
   echo "::error::Faltam SUPABASE_DB_URL e/ou BACKUP_SENHA (supabase/BACKUP.md diz onde achar)." >&2
   exit 1
 fi
 if [ "${#BACKUP_SENHA}" -lt 16 ]; then
   echo "::error::A BACKUP_SENHA precisa de pelo menos 16 caracteres." >&2
-  exit 1
-fi
-# O endereço do projeto é o do config.js, que já é público (é ele que o
-# navegador usa). SUPABASE_URL troca, para a bancada de testes.
-BASE="${SUPABASE_URL:-$(grep -o "https://[a-z0-9]*\.supabase\.co" "$RAIZ/config.js" | head -1)}"
-if [ -z "$BASE" ]; then
-  echo "::error::Não achei o endereço do projeto no config.js (url: 'https://....supabase.co')." >&2
   exit 1
 fi
 TETO_MB="${FOTOS_TETO_MB:-1500}"
@@ -92,25 +99,40 @@ for linha in open(sys.argv[1], encoding='utf-8'):
 PY
 
 mkdir -p "$TMP/fotos"
-baixados=0; faltaram=0; privados=0; estranhos=0
+baixados=0; faltaram=0; privados=0; estranhos=0; motivo=""
 while IFS=$'\t' read -r publico balde nome caminho; do
   if [ "$publico" = "estranho" ]; then estranhos=$((estranhos+1)); continue; fi
   if [ "$publico" != "t" ]; then privados=$((privados+1)); continue; fi
   destino="$TMP/fotos/$balde/$nome"
   mkdir -p "$(dirname "$destino")"
-  if curl -fsS --retry 3 --retry-delay 2 --max-time 180 -o "$destino" \
-          "$BASE/storage/v1/object/public/$caminho" </dev/null 2>/dev/null; then
+  rc=0
+  codigo=$(curl -sS --retry 3 --retry-delay 2 --max-time 180 -o "$destino" -w '%{http_code}' \
+                "$BASE/storage/v1/object/public/$caminho" </dev/null 2>/dev/null) || rc=$?
+  if [ "$rc" -eq 0 ] && [ "$codigo" = "200" ]; then
     baixados=$((baixados+1))
   else
     rm -f "$destino"; faltaram=$((faltaram+1))
+    # O motivo da primeira falha (sem o nome do arquivo): é o que diz se foi
+    # o endereço, a rede ou o arquivo que não está lá.
+    if [ -z "$motivo" ]; then
+      if [ "$rc" -ne 0 ] && { [ -z "$codigo" ] || [ "$codigo" = "000" ]; }; then
+        motivo="não conectou em ${BASE#*://} (erro $rc do curl)"
+      else
+        motivo="o Storage respondeu HTTP $codigo"
+      fi
+    fi
   fi
 done < "$TMP/baixar.tsv"
 
 if [ "$baixados" -eq 0 ]; then
-  echo "::error::Nenhuma das $total fotos e vídeos veio do Storage. Nada foi guardado." >&2
+  if [ "$privados" -eq "$total" ]; then
+    echo "::error::As $total fotos e vídeos estão num balde privado: copiar precisaria de uma chave. Nada foi guardado." >&2
+  else
+    echo "::error::Nenhuma das $total fotos e vídeos veio do Storage ($motivo). Nada foi guardado." >&2
+  fi
   exit 1
 fi
-[ "$faltaram" -eq 0 ]  || echo "::warning::$faltaram arquivo(s) não vieram: o registro existe no banco, mas o arquivo não estava no Storage."
+[ "$faltaram" -eq 0 ]  || echo "::warning::$faltaram arquivo(s) não vieram ($motivo). Se foi 404, o registro existe no banco, mas o arquivo não estava no Storage."
 [ "$privados" -eq 0 ]  || echo "::warning::$privados arquivo(s) estão num balde privado e ficaram de fora (precisariam de uma chave)."
 [ "$estranhos" -eq 0 ] || echo "::warning::$estranhos arquivo(s) com nome inválido ficaram de fora."
 
