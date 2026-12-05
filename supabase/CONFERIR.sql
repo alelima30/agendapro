@@ -1342,6 +1342,26 @@ with conferencia(ordem, item, veredito, detalhe) as (
                 or has_function_privilege('anon', 'public.duvidas_limpas(jsonb)', 'execute')
               then 'cole a parte 2 de novo (63_duvidas_casa)' else '' end
   union all
+  /* O suporte por chamado (64): o botão Suporte do painel e a lista no admin.
+     E a cliente do link fora: só a equipe abre chamado pelo salão. */
+  select 82, 'Suporte por chamado',
+         case when to_regclass('public.chamados') is null
+                or to_regprocedure('public.abrir_chamado(uuid,text,text,text,text)') is null
+                or has_function_privilege('anon', 'public.abrir_chamado(uuid,text,text,text,text)', 'execute')
+                or to_regprocedure('public.chamados_do_salao(uuid)') is null
+                or to_regprocedure('public.responder_chamado_plataforma(uuid,text,boolean)') is null
+                or to_regprocedure('public.chamados_no_sino(uuid)') is null
+                or to_regprocedure('public.chamado_papel(uuid)') is null
+              then 'FALTA' else 'certo' end,
+         case when to_regclass('public.chamados') is null
+                or to_regprocedure('public.abrir_chamado(uuid,text,text,text,text)') is null
+                or has_function_privilege('anon', 'public.abrir_chamado(uuid,text,text,text,text)', 'execute')
+                or to_regprocedure('public.chamados_do_salao(uuid)') is null
+                or to_regprocedure('public.responder_chamado_plataforma(uuid,text,boolean)') is null
+                or to_regprocedure('public.chamados_no_sino(uuid)') is null
+                or to_regprocedure('public.chamado_papel(uuid)') is null
+              then 'cole a parte 2 de novo (64_chamados)' else '' end
+  union all
   /* A loja pelo link e os pacotes no Relatórios (55). */
   select 70, 'Relatórios: loja pelo link e pacotes',
          case when to_regprocedure('public.relatorio_vendas(uuid,date,date)') is null
