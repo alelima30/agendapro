@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bruna Ventura · Administração condominial e associativa</title>
+<meta name="description" content="Bruna Ventura da Silva, analista administrativa em Sorocaba. Quatro anos na administração de associação residencial.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --papel:#f4efe6; --papel2:#ebe4d6; --tinta:#1f2a24; --tinta2:#4a5650;
+  --verde:#2f5d4a; --terra:#b5562f; --linha:#d6ccb9;
+  --serif:"Fraunces",Georgia,serif; --sans:"Instrument Sans",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--papel);color:var(--tinta);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+
+/* topo */
+header.top{position:sticky;top:0;z-index:20;background:rgba(244,239,230,.92);backdrop-filter:blur(6px);border-bottom:1px solid transparent;transition:border-color .3s}
+header.top.sujo{border-color:var(--linha)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
+.monograma{font-family:var(--serif);font-size:22px;text-decoration:none;letter-spacing:-.02em}
+.monograma i{color:var(--terra);font-style:italic}
+nav.menu{display:flex;gap:26px;font-size:14.5px}
+nav.menu a{text-decoration:none;color:var(--tinta2);position:relative;padding:4px 0}
+nav.menu a::after{content:"";position:absolute;left:0;bottom:0;height:1.5px;width:0;background:var(--terra);transition:width .25s}
+nav.menu a:hover::after,nav.menu a.ativo::after{width:100%}
+nav.menu a.ativo{color:var(--tinta)}
+
+/* abertura */
+.abre{padding:90px 0 70px;display:grid;grid-template-columns:1.4fr 1fr;gap:60px;align-items:end}
+.etiqueta{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--verde);font-weight:600}
+h1{font-family:var(--serif);font-weight:400;font-size:clamp(46px,7vw,92px);line-height:.98;letter-spacing:-.035em;margin:18px 0 26px}
+h1 em{color:var(--terra);white-space:nowrap}
+.abre p.lead{font-size:20px;color:var(--tinta2);max-width:34ch}
+.ficha{border-top:2px solid var(--tinta);padding-top:18px;font-size:15px}
+.ficha dl{display:grid;grid-template-columns:auto 1fr;gap:10px 22px}
+.ficha dt{color:var(--tinta2)}
+.ficha dd{font-weight:500}
+.botoes{display:flex;gap:12px;margin-top:26px;flex-wrap:wrap}
+.bt{display:inline-flex;align-items:center;gap:8px;padding:13px 20px;border-radius:2px;font:600 15px var(--sans);text-decoration:none;border:1.5px solid var(--tinta);cursor:pointer;background:none;color:var(--tinta);transition:background .2s,color .2s,transform .15s}
+.bt:active{transform:translateY(1px)}
+.bt.cheio{background:var(--tinta);color:var(--papel)}
+.bt.cheio:hover{background:var(--verde);border-color:var(--verde)}
+.bt:not(.cheio):hover{background:var(--tinta);color:var(--papel)}
+
+.numeros{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--linha);border-bottom:1px solid var(--linha)}
+.numeros div{padding:28px 24px;border-right:1px solid var(--linha)}
+.numeros div:last-child{border-right:0}
+.numeros b{font-family:var(--serif);font-weight:400;font-size:54px;line-height:1;display:block}
+.numeros span{color:var(--tinta2);font-size:14.5px}
+
+section{padding:100px 0}
+.cab{display:grid;grid-template-columns:200px 1fr;gap:40px;margin-bottom:48px}
+.cab .n{font-family:var(--serif);font-style:italic;color:var(--terra);font-size:18px}
+h2{font-family:var(--serif);font-weight:400;font-size:clamp(32px,4.2vw,50px);line-height:1.05;letter-spacing:-.025em;max-width:20ch}
+.corpo{margin-left:240px}
+
+/* trajetória */
+.trilho{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-bottom:34px}
+.trilho::before{content:"";position:absolute;left:0;right:0;top:21px;height:2px;background:var(--linha)}
+.trilho .barra{position:absolute;left:0;top:21px;height:2px;background:var(--terra);transition:width .5s cubic-bezier(.6,0,.2,1)}
+.passo{position:relative;background:none;border:0;text-align:left;cursor:pointer;font:inherit;color:var(--tinta2);padding-right:20px}
+.passo .bola{width:44px;height:44px;border-radius:50%;background:var(--papel);border:2px solid var(--linha);display:grid;place-items:center;font:600 13px var(--sans);position:relative;z-index:1;transition:.3s}
+.passo .ano{display:block;margin-top:14px;font-size:13px;letter-spacing:.08em}
+.passo .cargo{display:block;font-family:var(--serif);font-size:22px;color:var(--tinta);line-height:1.2;margin-top:4px}
+.passo.on .bola,.passo.feito .bola{border-color:var(--terra);background:var(--terra);color:#fff}
+.passo:hover .bola{border-color:var(--terra)}
+.painel{background:var(--papel2);padding:34px 38px;border-left:3px solid var(--terra);min-height:170px}
+.painel h3{font-family:var(--serif);font-weight:600;font-size:21px;margin-bottom:8px}
+.painel p{color:var(--tinta2);max-width:62ch}
+.painel.troca{animation:entra .45s ease}
+@keyframes entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.onde{margin-top:30px;font-size:15px;color:var(--tinta2)}
+.onde strong{color:var(--tinta)}
+
+/* áreas */
+.areas{display:grid;grid-template-columns:280px 1fr;border-top:1px solid var(--tinta)}
+.abas{border-right:1px solid var(--linha)}
+.aba{display:flex;justify-content:space-between;align-items:center;width:100%;padding:18px 18px 18px 0;background:none;border:0;border-bottom:1px solid var(--linha);font:500 16px var(--sans);color:var(--tinta2);text-align:left;cursor:pointer;transition:color .2s,padding .25s}
+.aba .q{font-size:12px;color:var(--linha)}
+.aba:hover{color:var(--tinta)}
+.aba.on{color:var(--tinta);padding-left:12px;box-shadow:inset 3px 0 0 var(--terra)}
+.aba.on .q{color:var(--terra)}
+.conteudo{padding:30px 0 30px 48px}
+.conteudo h3{font-family:var(--serif);font-weight:400;font-size:30px;margin-bottom:20px;letter-spacing:-.015em}
+.conteudo ul{list-style:none}
+.conteudo li{padding:14px 0 14px 30px;border-bottom:1px dashed var(--linha);position:relative;opacity:0;transform:translateX(-6px);animation:item .4s forwards}
+.conteudo li::before{content:"";position:absolute;left:0;top:25px;width:14px;height:1.5px;background:var(--terra)}
+@keyframes item{to{opacity:1;transform:none}}
+
+/* projetos */
+.projetos{background:var(--tinta);color:var(--papel)}
+.projetos h2{color:var(--papel)}
+.projetos .cab .n{color:#e08a62}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:#3b4842;border:1px solid #3b4842}
+.card{background:var(--tinta);padding:34px 32px 30px;position:relative;cursor:default;transition:background .3s}
+.card:hover{background:#26332c}
+.card .tag{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9fb5a8}
+.card h3{font-family:var(--serif);font-weight:400;font-size:25px;margin:12px 0 10px;line-height:1.2}
+.card p{color:#b9c2bc;font-size:15.5px}
+.card svg{position:absolute;right:28px;top:30px;width:34px;height:34px;stroke:#e08a62;fill:none;stroke-width:1.4;transition:transform .4s}
+.card:hover svg{transform:rotate(-8deg) scale(1.08)}
+.nota{margin-top:34px;color:#b9c2bc;max-width:70ch;font-size:15.5px;border-left:2px solid #e08a62;padding-left:20px}
+
+/* competências */
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{border:1.5px solid var(--tinta);padding:10px 18px;border-radius:40px;font-size:15px;cursor:pointer;background:none;font-family:inherit;color:var(--tinta);transition:.2s}
+.chip:hover{background:var(--papel2)}
+.chip.on{background:var(--verde);border-color:var(--verde);color:#fff}
+.explica{margin-top:24px;min-height:56px;font-family:var(--serif);font-size:21px;font-style:italic;color:var(--tinta2);max-width:60ch}
+
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:48px}
+.duas h3{font-family:var(--serif);font-weight:600;font-size:20px;margin-bottom:10px}
+.duas p{color:var(--tinta2)}
+
+/* contato */
+.contato{border-top:1px solid var(--tinta);padding:90px 0 50px}
+.contato h2{font-size:clamp(40px,6vw,76px);max-width:none}
+.linhas{margin-top:40px}
+.linha{display:flex;justify-content:space-between;align-items:center;padding:22px 0;border-bottom:1px solid var(--linha);text-decoration:none;font-size:clamp(18px,2.4vw,26px);font-family:var(--serif);transition:padding .25s,color .2s;cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;color:var(--tinta)}
+.linha small{font:500 13px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--tinta2)}
+.linha:hover{padding-left:14px;color:var(--verde)}
+.linha .seta{transition:transform .25s}
+.linha:hover .seta{transform:translateX(6px)}
+footer{padding:30px 0 40px;font-size:13.5px;color:var(--tinta2);display:flex;justify-content:space-between}
+
+.aviso{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--tinta);color:var(--papel);padding:12px 20px;font-size:14.5px;opacity:0;pointer-events:none;transition:.3s}
+.aviso.ve{opacity:1;transform:translate(-50%,0)}
+
+.surge{opacity:0;transform:translateY(18px);transition:opacity .7s ease,transform .7s ease}
+.surge.ve{opacity:1;transform:none}
+
+@media (max-width:860px){
+  nav.menu{display:none}
+  .abre{grid-template-columns:1fr;gap:40px;padding-top:56px}
+  .cab{grid-template-columns:1fr;gap:10px}
+  .corpo{margin-left:0}
+  .areas{grid-template-columns:1fr}
+  .abas{border-right:0;display:flex;overflow-x:auto;gap:0}
+  .aba{white-space:nowrap;padding:14px 16px;border-bottom:2px solid var(--linha)}
+  .aba .q{display:none}
+  .aba.on{padding-left:16px;box-shadow:none;border-bottom-color:var(--terra)}
+  .conteudo{padding:26px 0}
+  .cards,.duas{grid-template-columns:1fr}
+  .numeros b{font-size:38px}
+  .numeros div{padding:20px 14px}
+  .passo .cargo{font-size:17px}
+  section{padding:70px 0}
+  footer{flex-direction:column;gap:6px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.surge{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+
+<header class="top" id="topo">
+  <div class="wrap">
+    <a href="#" class="monograma">Bruna <i>Ventura</i></a>
+    <nav class="menu">
+      <a href="#trajetoria">Trajetória</a>
+      <a href="#atuacao">Atuação</a>
+      <a href="#projetos">Projetos</a>
+      <a href="#competencias">Competências</a>
+      <a href="#contato">Contato</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="wrap">
+  <div class="abre">
+    <div>
+      <span class="etiqueta">Analista administrativa · Sorocaba, SP</span>
+      <h1>Bruna Ventura <em>da Silva</em></h1>
+      <p class="lead">Quatro anos cuidando do dia a dia de uma associação residencial: associados, fornecedores, contas, contratos e tudo o que acontece no meio do caminho.</p>
+    </div>
+    <div class="ficha">
+      <dl>
+        <dt>Área</dt><dd>Administração condominial e associativa</dd>
+        <dt>Hoje</dt><dd>Villa Verona, desde 2022</dd>
+        <dt>Telefone</dt><dd>(15) 97404-2800</dd>
+        <dt>E-mail</dt><dd>fdbsilvavicente@gmail.com</dd>
+      </dl>
+      <div class="botoes">
+        <a class="bt cheio" href="https://wa.me/5515974042800" target="_blank" rel="noopener">Conversar no WhatsApp</a>
+        <button class="bt" data-copiar="fdbsilvavicente@gmail.com">Copiar e-mail</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="numeros surge">
+    <div><b data-conta="4">0</b><span>anos na administração residencial</span></div>
+    <div><b data-conta="3">0</b><span>cargos na mesma instituição</span></div>
+    <div><b data-conta="6">0</b><span>frentes de trabalho no dia a dia</span></div>
+  </div>
+</div>
+
+<section id="trajetoria">
+  <div class="wrap">
+    <div class="cab surge"><span class="n">01 — Trajetória</span><h2>Entrei como auxiliar. Fui ficando, e fui crescendo.</h2></div>
+    <div class="corpo surge">
+      <div class="trilho" id="trilho">
+        <span class="barra" id="barra"></span>
+        <button class="passo" data-i="0"><span class="bola">22</span><span class="ano">2022 – 2023</span><span class="cargo">Auxiliar Administrativa</span></button>
+        <button class="passo" data-i="1"><span class="bola">23</span><span class="ano">2023 – 2025</span><span class="cargo">Assistente Administrativa</span></button>
+        <button class="passo" data-i="2"><span class="bola">26</span><span class="ano">2026 – atual</span><span class="cargo">Analista Administrativa</span></button>
+      </div>
+      <div class="painel" id="painel"></div>
+      <p class="onde"><strong>Villa Verona</strong> — Associação dos Moradores do Jardim Villa Verona. Antes disso, atendimento ao público como balconista de padaria, onde aprendi a lidar com gente todo dia.</p>
+    </div>
+  </div>
+</section>
+
+<section id="atuacao" style="padding-top:20px">
+  <div class="wrap">
+    <div class="cab surge"><span class="n">02 — Atuação</span><h2>O que passa pela minha mesa</h2></div>
+    <div class="areas surge">
+      <div class="abas" id="abas"></div>
+      <div class="conteudo" id="conteudo"></div>
+    </div>
+  </div>
+</section>
+
+<section id="projetos" class="projetos">
+  <div class="wrap">
+    <div class="cab surge"><span class="n">03 — Projetos</span><h2>Melhorias que acompanhei de perto</h2></div>
+    <div class="cards surge">
+      <div class="card"><svg viewBox="0 0 34 34"><rect x="5" y="9" width="18" height="14" rx="2"/><path d="M23 13l6-3v14l-6-3"/></svg><span class="tag">Segurança</span><h3>Controle de acesso e câmeras</h3><p>Melhorias no reconhecimento facial, no controle de acesso e no monitoramento por CFTV.</p></div>
+      <div class="card"><svg viewBox="0 0 34 34"><rect x="4" y="8" width="26" height="18"/><path d="M17 8v18M4 17h26"/><circle cx="17" cy="17" r="3"/></svg><span class="tag">Lazer</span><h3>Quadras e áreas esportivas</h3><p>Revitalização de quadras, espaços esportivos e áreas de lazer dos associados.</p></div>
+      <div class="card"><svg viewBox="0 0 34 34"><path d="M8 26h18M11 26V12l6-5 6 5v14"/><path d="M15 26v-6h4v6"/></svg><span class="tag">Estrutura</span><h3>Equipamentos e manutenção</h3><p>Compra e instalação de equipamentos e acompanhamento dos serviços de manutenção.</p></div>
+      <div class="card"><svg viewBox="0 0 34 34"><path d="M19 4L9 19h8l-2 11 10-15h-8z"/></svg><span class="tag">Energia</span><h3>Eficiência energética</h3><p>Organização das demandas e tratativas administrativas dos projetos de eficiência energética.</p></div>
+    </div>
+    <p class="nota surge">Minha parte: organizar o que precisa ser feito, pedir e comparar orçamentos, conversar com fornecedores e acompanhar cada etapa da execução, sempre em apoio à gestão.</p>
+  </div>
+</section>
+
+<section id="competencias">
+  <div class="wrap">
+    <div class="cab surge"><span class="n">04 — Competências</span><h2>No que dá pra confiar</h2></div>
+    <div class="corpo surge">
+      <div class="chips" id="chips"></div>
+      <p class="explica" id="explica">Toque em uma competência para ver como ela aparece no trabalho.</p>
+      <div class="duas" style="margin-top:70px">
+        <div><h3>O que eu busco</h3><p>Continuar na administração de condomínios e associações residenciais, levando o que aprendi na prática: processos organizados, demandas acompanhadas até o fim e uma gestão transparente.</p></div>
+        <div><h3>Como eu trabalho</h3><p>Perto da gestão e perto das pessoas. Cada morador, colaborador e fornecedor tem uma necessidade diferente, e o meu trabalho é fazer tudo isso andar junto, com discrição.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="contato" id="contato">
+    <span class="etiqueta">05 — Contato</span>
+    <h2 style="margin-top:16px">Vamos conversar?</h2>
+    <div class="linhas">
+      <a class="linha" href="https://wa.me/5515974042800" target="_blank" rel="noopener"><span><small>WhatsApp</small><br>(15) 97404-2800</span><span class="seta">→</span></a>
+      <button class="linha" data-copiar="fdbsilvavicente@gmail.com"><span><small>E-mail · clique para copiar</small><br>fdbsilvavicente@gmail.com</span><span class="seta">⧉</span></button>
+      <a class="linha" href="mailto:fdbsilvavicente@gmail.com"><span><small>Escrever agora</small><br>Abrir no meu e-mail</span><span class="seta">→</span></a>
+    </div>
+  </div>
+  <footer><span>Bruna Ventura da Silva · Sorocaba, SP</span><span>Administração residencial</span></footer>
+</div>
+</main>
+
+<div class="aviso" id="aviso">E-mail copiado</div>
+
+<script>
+const cargos=[
+ {t:"Onde tudo começou",p:"Entrei em 2022 como Auxiliar Administrativa no Villa Verona. Foi aqui que conheci a rotina por dentro: documentos, cadastros, correspondências, encomendas e o atendimento direto aos moradores."},
+ {t:"Uma porta que se abriu",p:"Em 2023 a coordenadora do setor saiu e a gestão me deu a chance de assumir mais responsabilidades. Em setembro daquele ano fui promovida a Assistente Administrativa e passei a acompanhar finanças, fornecedores e contratos."},
+ {t:"Hoje",p:"Em 2026 cheguei a Analista Administrativa. Participo mais dos processos internos, entendo melhor o que a associação precisa e acompanho as demandas administrativas e operacionais junto com a gestão."}
+];
+const passos=[...document.querySelectorAll('.passo')],painel=document.getElementById('painel'),barra=document.getElementById('barra');
+function cargo(i){
+  passos.forEach((b,j)=>{b.classList.toggle('on',j===i);b.classList.toggle('feito',j<i)});
+  barra.style.width=(i/(passos.length-1))*100*.68+'%';
+  painel.classList.remove('troca');void painel.offsetWidth;painel.classList.add('troca');
+  painel.innerHTML=`<h3>${cargos[i].t}</h3><p>${cargos[i].p}</p>`;
+}
+passos.forEach(b=>b.onclick=()=>cargo(+b.dataset.i));cargo(2);
+
+const areas=[
+ ["Administração e atendimento",["Rotinas administrativas, documentos, cadastros e controles internos.","Atendimento e orientação a associados, moradores, locatários e prestadores.","Comunicados, notificações, circulares e materiais informativos.","Controle e distribuição de correspondências e encomendas."]],
+ ["Financeiro e compras",["Acompanhamento de cobranças, taxas associativas e pendências.","Organização das prestações de contas mensais.","Pedido e comparação de cotações, orçamentos e propostas.","Compras, requisições, pagamentos e a papelada que vem junto."]],
+ ["Pessoas e DP",["Rotinas administrativas dos colaboradores da associação.","Conferência da folha de pagamento, valores e lançamentos, para pegar divergências.","Admissões, desligamentos, férias e afastamentos.","Envio de informações ao departamento pessoal e acompanhamento de dúvidas."]],
+ ["Fornecedores e contratos",["Contato com fornecedores e prestadores: prazos, entregas e serviços.","Contratos, aditivos e obrigações administrativas.","Levar à gestão o que precisa de ajuste, para avaliação e decisão."]],
+ ["Normas e jurídico",["Orientação aos associados com base no Estatuto Social e no Regulamento Interno.","Análise de ocorrências, registros e envio de notificações.","Reincidências, advertências e multas, conforme as normas e decisões.","Ponte com o jurídico: documentos, contratos, acordos e demandas."]],
+ ["Manutenção e segurança",["Manutenções, obras, melhorias e projetos nas áreas comuns.","Contato com equipes técnicas e acompanhamento de etapas e prazos.","Controle de acesso, reconhecimento facial e CFTV.","Informações e orçamentos organizados para a gestão analisar."]],
+ ["Apoio externo",["Atividades externas para as necessidades do dia a dia.","Retirada e transporte de materiais, mercadorias e equipamentos.","Envio de equipamentos para conserto e retirada com fornecedores."]]
+];
+const abas=document.getElementById('abas'),conteudo=document.getElementById('conteudo');
+areas.forEach(([n],i)=>{const b=document.createElement('button');b.className='aba';b.innerHTML=`${n}<span class="q">0${i+1}</span>`;b.onclick=()=>area(i);abas.appendChild(b)});
+function area(i){
+  [...abas.children].forEach((b,j)=>b.classList.toggle('on',i===j));
+  conteudo.innerHTML=`<h3>${areas[i][0]}</h3><ul>${areas[i][1].map((t,k)=>`<li style="animation-delay:${k*70}ms">${t}</li>`).join('')}</ul>`;
+}
+area(0);
+
+const comp={
+ "Organização e planejamento":"Prestação de contas mensal fechada, documentos no lugar certo e o mês planejado antes de começar.",
+ "Controle de processos":"Uma demanda só sai da lista quando está resolvida, não quando foi repassada.",
+ "Comunicação institucional":"Comunicados e circulares que o morador entende na primeira leitura.",
+ "Organização documental":"Cadastros, contratos e registros fáceis de achar quando a gestão precisa.",
+ "Relacionamento com fornecedores":"Cobrar prazo sem desgastar a relação, e manter o fornecedor bom por perto.",
+ "Comparação de orçamentos":"Colocar propostas lado a lado e mostrar à gestão o que muda de uma para outra.",
+ "Normas internas na prática":"Estatuto e Regulamento aplicados no balcão, com clareza e o mesmo critério para todos.",
+ "Demandas operacionais":"Da lâmpada queimada à obra na quadra: alguém precisa acompanhar.",
+ "Discrição":"Folha de pagamento, ocorrências e acordos passam pela minha mão e ficam comigo.",
+ "Aprender rápido":"Fui de auxiliar a analista na mesma casa, aprendendo cada função na prática."
+};
+const chips=document.getElementById('chips'),explica=document.getElementById('explica');
+Object.keys(comp).forEach(k=>{const b=document.createElement('button');b.className='chip';b.textContent=k;b.onclick=()=>{[...chips.children].forEach(c=>c.classList.toggle('on',c===b));explica.textContent=comp[k]};chips.appendChild(b)});
+
+const aviso=document.getElementById('aviso');
+document.querySelectorAll('[data-copiar]').forEach(b=>b.onclick=async()=>{
+  try{await navigator.clipboard.writeText(b.dataset.copiar)}catch(e){}
+  aviso.classList.add('ve');clearTimeout(aviso.t);aviso.t=setTimeout(()=>aviso.classList.remove('ve'),1800);
+});
+
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;e.target.classList.add('ve');
+  e.target.querySelectorAll('[data-conta]').forEach(n=>{let v=0,f=+n.dataset.conta;const t=setInterval(()=>{n.textContent=++v;if(v>=f)clearInterval(t)},180)});
+  io.unobserve(e.target)}),{threshold:.15});
+document.querySelectorAll('.surge').forEach(s=>io.observe(s));
+
+const topo=document.getElementById('topo'),links=[...document.querySelectorAll('nav.menu a')];
+addEventListener('scroll',()=>{topo.classList.toggle('sujo',scrollY>10);
+  let atual='';document.querySelectorAll('section[id],.contato').forEach(s=>{if(s.getBoundingClientRect().top<200)atual=s.id});
+  links.forEach(a=>a.classList.toggle('ativo',a.getAttribute('href')==='#'+atual));},{passive:true});
+</script>
+</body>
+</html>
