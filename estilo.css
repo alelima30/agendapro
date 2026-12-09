@@ -729,6 +729,50 @@ td, .tabela td, .hslot, .horas button, .cs-rodape .vv, .vv{
   background:var(--painel) !important; color:var(--txt) !important;
   border:1px solid var(--borda); box-shadow:var(--sombra-xs);
 }
+/* ── O BONECO DA CONTA, no topo do link (agendar.html) ─────────────────────
+   Sem ninguém conhecido: o boneco num círculo, do tamanho de um dedo.
+   Conhecida: a inicial num círculo da cor do salão (`--tinta`, a mesma do
+   avatar do salão) e o primeiro nome. Só tokens do tema. */
+.eu.eu-entrar, .eu.eu-logada{
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-height:44px; cursor:pointer; font-family:inherit;
+}
+.eu.eu-entrar{ width:44px; padding:0; border-radius:50% }
+.eu.eu-entrar .ic-svg{ width:22px; height:22px }
+.eu.eu-logada{ padding:4px 14px 4px 4px; border-radius:var(--r-pill) }
+.eu-ini{
+  width:34px; height:34px; border-radius:50%; flex:none; display:inline-grid; place-items:center;
+  background:var(--tinta); color:var(--tinta-txt); font-weight:700; font-size:15px; line-height:1;
+}
+.eu-ini::before{ content:attr(data-ini) }
+.eu-ini.eu-ini-g{ width:42px; height:42px; font-size:18px }
+.eu-nome{ max-width:9em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600 }
+/* O nome do botão para o leitor de tela, fora da vista. */
+.so-leitor{
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden;
+  clip:rect(0 0 0 0); white-space:nowrap; border:0;
+}
+.eu-menu{
+  position:absolute; z-index:60; min-width:240px; max-width:calc(100vw - 32px);
+  background:var(--painel); color:var(--txt); border:1px solid var(--borda);
+  border-radius:var(--r); box-shadow:var(--sombra-lg); padding:6px;
+}
+.eu-menu[hidden]{ display:none }
+.eu-menu-cab{
+  display:flex; gap:10px; align-items:center; padding:8px 8px 12px;
+  border-bottom:1px solid var(--borda); margin-bottom:4px;
+}
+.eu-menu-quem{ display:grid; min-width:0 }
+.eu-menu-quem b{ font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.eu-menu-quem small{ font-size:12.5px; color:var(--txt2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.eu-menu-item{
+  display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:0 10px;
+  font:inherit; font-size:14.5px; color:var(--txt); background:none; border:0;
+  border-radius:var(--r-sm); cursor:pointer; text-align:left;
+}
+.eu-menu-item:hover, .eu-menu-item:focus-visible{ background:var(--painel2); outline:none }
+.eu-menu-item .ic-svg{ width:19px; height:19px; color:var(--txt2); flex:none }
+.eu-menu-sair{ color:var(--txt2) }
 .avatar-salao{
   background:var(--tinta) !important; color:var(--tinta-txt) !important;
   border-radius:var(--r-sm) !important; box-shadow:var(--sombra-xs);
@@ -1849,7 +1893,17 @@ body.fundo-forte .marca-end{
   text-shadow:0 1px 3px rgba(0,0,0,.28);
 }
 
-body.capa-com-foto[data-passo="capa"] .cabeca{ display:none }
+/* Com foto de capa, o topo não ocupa espaço: a foto vai até a borda de cima
+   e o boneco da conta flutua sobre ela, no canto. Antes o topo inteiro
+   sumia aqui, e com ele a porta para a conta (o dono mandou o print de
+   outro aplicativo, com o boneco no canto de cima, e no dele não havia). */
+body.capa-com-foto[data-passo="capa"] .cabeca{
+  height:0; padding:0; border-bottom:none; background:transparent !important; z-index:20;
+}
+body.capa-com-foto[data-passo="capa"] .cabeca-linha{
+  position:absolute; top:calc(12px + env(safe-area-inset-top)); right:14px; min-height:0;
+}
+body.capa-com-foto[data-passo="capa"] .cabeca .voltar{ display:none !important }
 /* `--foco` é a altura da foto que fica à vista: 0% mostra o topo, 100% o pé.
    Existe porque a foto do salão quase nunca é 16:9 — recortada no centro, ela
    corta a cabeça de quem está na imagem, que foi exatamente o que aconteceu.

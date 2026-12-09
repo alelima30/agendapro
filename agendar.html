@@ -340,8 +340,10 @@ viewBox='0 0 24 24' fill='none' stroke='%239AA1B2' stroke-width='2' stroke-linec
         <h1 id="tituloSalao">AgendaPro</h1>
         <p id="subSalao">Escolha o salão</p>
       </div>
-      <button class="eu" id="btEu" onclick="tocarEu()" style="display:none"></button>
+      <button class="eu" id="btEu" type="button" onclick="tocarEu()" style="display:none"></button>
     </div>
+    <!-- O menu da conta: abre no toque da inicial, para quem já é conhecida. -->
+    <div class="eu-menu" id="euMenu" role="menu" aria-labelledby="btEu" hidden></div>
   </header>
 
   <div class="trilha" id="trilha" style="display:none">
@@ -2232,14 +2234,33 @@ function desenhar(){
      botão com o nome some — ela já está ali —, e a regra caía no ramo de
      baixo, o de quem ninguém conhece: logo depois de cadastrar e marcar, o
      topo dizia "Entrar" para quem acabou de entrar. */
+  /* ⚠ O BONECO E A INICIAL. O dono mandou o print de outro aplicativo: o
+     boneco no canto de cima, por onde se entra, e quem está logada vê ali
+     que está. Aqui, com o desenho do próprio AgendaPro e a cor do salão:
+       · ninguém conhecido: o boneco (o nome "Entrar" fica para o leitor de
+         tela), e o toque leva a entrar ou criar a conta;
+       · conhecida: a INICIAL num círculo da cor do salão e o primeiro nome,
+         e o toque abre o menu da conta (Meus horários, Meus pacotes, Sair).
+     A inicial é desenhada pelo CSS (`data-ini`), e não escrita no botão: o
+     nome dele continua sendo só "Maria", para o leitor de tela e os testes. */
+  fecharMenuEu();
   const conhecida = !!(sessao || logada());
   if(casaFazServicos() && conhecida && tela !== 'meus' && tela !== 'conta'){
+    const nome = ((sessao && sessao.nome) || 'Minha conta').trim();
     eu.style.display = '';
-    eu.textContent = ((sessao && sessao.nome) || 'Minha conta').split(' ')[0] + ' ';
+    eu.className = 'eu eu-logada';
+    eu.title = 'Sua conta';
+    eu.setAttribute('aria-haspopup', 'menu');
+    eu.setAttribute('aria-expanded', 'false');
+    eu.innerHTML = `<span class="eu-ini" data-ini="${escapar(nome.charAt(0).toUpperCase())}" aria-hidden="true"></span>`
+      + `<span class="eu-nome">${escapar(nome.split(' ')[0])}</span>`;
   } else if(casaFazServicos() && !conhecida && NA_NUVEM && tela !== 'conta' && tela !== 'saloes'){
     // Ninguém conhecido neste aparelho: a porta para a conta.
     eu.style.display = '';
-    eu.textContent = 'Entrar';
+    eu.className = 'eu eu-entrar';
+    eu.title = 'Entrar na minha conta';
+    eu.removeAttribute('aria-haspopup'); eu.removeAttribute('aria-expanded');
+    eu.innerHTML = (window.ico ? ico('usuario') : '') + '<span class="so-leitor">Entrar</span>';
   } else { eu.style.display = 'none'; }
 
   const rodape = document.getElementById('rodapeAcao');
@@ -8182,10 +8203,73 @@ function telefoneNaTela(e164){
   mascaraTelefone(el);
   return el.value;
 }
+/* ── O BONECO DO TOPO E O MENU DA CONTA ───────────────────────────────────
+   Quem ninguém conhece vai direto entrar (ou criar a conta). Quem é
+   conhecida abre o menu: os atalhos dela e o Sair, que antes só existia no
+   pé de "Meus horários". */
 function tocarEu(){
-  if(sessao || logada()) return irPara('meus');
-  abrirConta('entrar');
+  if(!(sessao || logada())) return abrirConta('entrar');
+  const menu = document.getElementById('euMenu');
+  if(menu && !menu.hidden) return fecharMenuEu();
+  abrirMenuEu();
 }
+function abrirMenuEu(){
+  const menu = document.getElementById('euMenu'), bt = document.getElementById('btEu');
+  if(!menu || !bt) return;
+  const nome = ((sessao && sessao.nome) || 'Minha conta').trim();
+  const email = (sessao && sessao.email)
+    || (logada() && ((Dados.sessaoAtual() || {}).email || '')) || '';
+  const itens = [];
+  if(casaFazServicos()) itens.push(['meus', 'calendario', 'Meus horários']);
+  if(meusPacotes.length) itens.push(['pacotes', 'presente', 'Meus pacotes']);
+  // Conhecida só por este aparelho (marcou sem conta): a conta leva os
+  // horários para qualquer celular.
+  if(!logada() && NA_NUVEM) itens.push(['conta', 'usuario', 'Entrar na minha conta']);
+  menu.innerHTML = `
+    <div class="eu-menu-cab">
+      <span class="eu-ini eu-ini-g" data-ini="${escapar(nome.charAt(0).toUpperCase())}" aria-hidden="true"></span>
+      <span class="eu-menu-quem"><b>${escapar(nome)}</b>
+        <small>${escapar(logada() ? (email || 'Na sua conta') : 'Lembrada neste aparelho')}</small></span>
+    </div>
+    ${itens.map(([t, ic, rot]) => `<button type="button" role="menuitem" class="eu-menu-item"
+        onclick="menuEuIr('${t}')">${ico(ic)}<span>${rot}</span></button>`).join('')}
+    <button type="button" role="menuitem" class="eu-menu-item eu-menu-sair"
+        onclick="menuEuSair()">${ico('sair')}<span>Sair</span></button>`;
+  /* Embaixo do botão e alinhado à direita dele, qualquer que seja o topo: o
+     da capa com foto não ocupa espaço, e o botão flutua sobre a foto. */
+  const cab = menu.parentElement.getBoundingClientRect(), r = bt.getBoundingClientRect();
+  menu.style.top = (r.bottom - cab.top + 6) + 'px';
+  menu.style.right = Math.max(8, cab.right - r.right) + 'px';
+  menu.hidden = false;
+  bt.setAttribute('aria-expanded', 'true');
+  const primeiro = menu.querySelector('[role="menuitem"]');
+  if(primeiro) primeiro.focus({ preventScroll: true });
+}
+function fecharMenuEu(){
+  const menu = document.getElementById('euMenu');
+  if(!menu || menu.hidden) return;
+  menu.hidden = true;
+  const bt = document.getElementById('btEu');
+  if(bt && bt.hasAttribute('aria-expanded')) bt.setAttribute('aria-expanded', 'false');
+}
+function menuEuIr(t){
+  fecharMenuEu();
+  if(t === 'conta') return abrirConta('entrar');
+  irPara(t);
+}
+async function menuEuSair(){
+  fecharMenuEu();
+  await sair();
+}
+// Toque fora do menu, ou Esc: fecha.
+document.addEventListener('click', e => {
+  const menu = document.getElementById('euMenu');
+  if(!menu || menu.hidden) return;
+  const caminho = e.composedPath ? e.composedPath() : [e.target];
+  if(caminho.includes(menu) || caminho.includes(document.getElementById('btEu'))) return;
+  fecharMenuEu();
+});
+document.addEventListener('keydown', e => { if(e.key === 'Escape') fecharMenuEu(); });
 function abrirConta(modo, doCadastro){
   contaModo = modo === 'criar' ? 'criar' : 'entrar';
   contaDoCadastro = !!doCadastro;
