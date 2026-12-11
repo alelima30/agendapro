@@ -89,7 +89,7 @@ nav a:not(.tel):hover{color:#fff}
 .dentro li b{display:block;color:#fff;font:600 16.5px var(--tit);margin-bottom:4px}
 
 /* foto grande */
-.faixa{position:relative;height:420px;background:url(bruna-2.jpg) 70% 12%/cover}
+.faixa{position:relative;height:480px;background:linear-gradient(90deg,#1c1814 44%,rgba(28,24,20,0) 52%,rgba(28,24,20,0) 83%,#1c1814 88%),#1c1814 url(bruna-3.jpg) right 22% top 0/auto 118% no-repeat}
 .faixa .w{position:relative;height:100%}
 .cartao{position:absolute;left:28px;bottom:-110px;background:var(--noite);color:#fff;padding:40px;width:min(440px,calc(100% - 56px))}
 .cartao h2{font-size:28px;margin:16px 0 14px}
@@ -130,7 +130,9 @@ nav a:not(.tel):hover{color:#fff}
 .chip{border:1px solid #c6cfda;background:#fff;padding:9px 16px;font:500 14.5px var(--txt);cursor:pointer;color:var(--texto);transition:.2s}
 .chip:hover{border-color:var(--azul)}
 .chip.on{background:var(--noite);border-color:var(--noite);color:#fff}
-.explica{background:var(--claro);padding:36px;border-left:3px solid var(--ouro);min-height:200px}
+.explica{background:var(--claro);padding:30px;border-left:3px solid var(--ouro);min-height:170px;margin-top:30px}
+.foto-comp{position:relative}.foto-comp img{width:100%;aspect-ratio:4/5;object-fit:cover;object-position:center 15%;display:block}
+.foto-comp::after{content:"";position:absolute;right:-18px;top:-18px;width:120px;height:120px;border-top:3px solid var(--ouro);border-right:3px solid var(--ouro);pointer-events:none}
 .explica small{font:600 12px var(--txt);letter-spacing:.12em;text-transform:uppercase;color:var(--azul)}
 .explica p{font:600 22px/1.35 var(--tit);margin-top:12px;letter-spacing:-.01em}
 .explica.troca{animation:entra .4s}
@@ -182,6 +184,8 @@ footer .w{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
   .lista small{grid-column:1/-1}
   .faixa{height:340px}
   .tel span{display:none}
+  .foto-comp{max-width:420px}
+  .foto-comp::after{right:-10px;top:-10px;width:70px;height:70px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.surge{opacity:1;transform:none}}
 </style>
@@ -275,8 +279,8 @@ footer .w{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 
 <section class="comp">
   <div class="w grid">
-    <div class="surge"><span class="sobre">Competências</span><h2 style="margin-top:14px">Como eu trabalho</h2><div class="chips" id="chips"></div></div>
-    <div class="explica surge" id="explica"></div>
+    <div class="surge"><span class="sobre">Competências</span><h2 style="margin-top:14px">Como eu trabalho</h2><div class="chips" id="chips"></div><div class="explica" id="explica"></div></div>
+    <figure class="foto-comp surge"><img src="bruna-2.jpg" alt="Bruna Ventura"></figure>
   </div>
 </section>
 
