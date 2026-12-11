@@ -34,6 +34,9 @@ header .w{display:flex;align-items:center;justify-content:space-between;height:7
 .marca .sel{width:40px;height:40px;position:relative}
 .marca .sel i{position:absolute;inset:0;background:var(--ouro);clip-path:polygon(0 0,100% 0,0 100%)}
 .marca .sel b{position:absolute;inset:0;background:#fff;clip-path:polygon(100% 0,100% 100%,0 100%)}
+.marca .logo{height:44px;width:auto;display:block}
+.assina .logo-a{height:38px;width:auto;filter:brightness(.82) saturate(1.2)}
+.logo-grande{display:block;width:min(420px,80%);margin:0 auto 50px}
 .marca span{font:600 15px/1.15 var(--tit);letter-spacing:.06em;text-transform:uppercase}
 .marca small{display:block;font:500 11.5px var(--txt);letter-spacing:.12em;color:#9fb0c6}
 nav{display:flex;align-items:center;gap:30px;font-size:15px}
@@ -194,7 +197,7 @@ footer .w{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 <div class="barra"></div>
 <header>
   <div class="w">
-    <a href="#" class="marca"><span class="sel"><i></i><b></b></span><span>Bruna Ventura<small>Administração residencial</small></span></a>
+    <a href="#" class="marca"><img src="logo-bv.png" alt="BV" class="logo"><span>Bruna Ventura<small>Administração residencial</small></span></a>
     <nav>
       <a href="#atuacao">Atuação</a>
       <a href="#trajetoria">Trajetória</a>
@@ -228,7 +231,7 @@ footer .w{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 <section class="frase">
   <div class="w surge">
     <p>Na administração de uma associação, cada demanda tem um dono: <em>alguém precisa acompanhar</em> do pedido do morador até o serviço entregue, com <em>tudo documentado</em> para a gestão decidir.</p>
-    <div class="assina"><span class="sel"><i></i><b></b></span><span>Bruna Ventura<small>Administração residencial</small></span></div>
+    <div class="assina"><img src="logo-bv.png" alt="BV" class="logo-a"><span>Bruna Ventura<small>Administração residencial</small></span></div>
   </div>
 </section>
 
@@ -290,7 +293,8 @@ footer .w{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
       <div class="surge"><span class="sobre">Dúvidas</span><h2 style="margin-top:14px">Perguntas frequentes</h2><p>Não achou a sua? Mande uma mensagem pelo WhatsApp.</p></div>
       <div class="surge" id="faq"></div>
     </div>
-    <div class="cta surge">
+    <img src="logo-completo.png" alt="Bruna Ventura, Administração Condominial e Associativa" class="logo-grande surge" style="margin-top:100px">
+    <div class="cta surge" style="margin-top:0">
       <div><h2>Vamos conversar?</h2><p>Estou aberta a oportunidades na administração de condomínios e associações.</p></div>
       <div class="bts"><a class="bt" href="https://wa.me/5515974042800" target="_blank" rel="noopener">Conversar pelo WhatsApp</a><button class="bt vazio" data-copiar="fdbsilvavicente@gmail.com">Copiar e-mail</button></div>
     </div>
