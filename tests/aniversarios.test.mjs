@@ -244,14 +244,20 @@ verdade('ficha sem telefone avisa o que fazer',
   dialogos.some(m => /não tem telefone/.test(m)), JSON.stringify(dialogos));
 igual('e não abre WhatsApp nenhum', await p.evaluate(() => window.__abertos.length), 0);
 
+/* O dia (e a semana) sem ninguém fica a meio ano das fichas (hoje, +1, +5 e
+   +10 dias), e não numa data fixa: o 1º de janeiro de antes caía em cima de
+   alguma ficha quando o teste rodava perto do Ano-Novo (a Eva, +10, no dia 5),
+   e o painel mostrava, com razão, alguém fazendo aniversário. */
+const DIA_VAZIO = maisDias(HOJE, 180);
+
 // Dia sem aniversariante: o cartão nem aparece.
-igual('dia sem ninguém: o Hoje não ganha cartão vazio', await p.evaluate(() => {
+igual('dia sem ninguém: o Hoje não ganha cartão vazio', await p.evaluate((dia) => {
   const original = window.hoje;
-  window.hoje = () => '2026-01-01';
+  window.hoje = () => dia;
   const r = blocoNiverHoje();
   window.hoje = original;
   return r;
-}), '');
+}, DIA_VAZIO), '');
 
 /* ══════════════════════════════════════════════════════════════════════════
    3 — O DASHBOARD
@@ -293,13 +299,14 @@ if(noDash){
   igual('com a separação dos próximos dias', noDash.sub, 'Próximos dias');
 }
 
-igual('semana sem ninguém: o cartão diz, em vez de sumir', await p.evaluate(() => {
+// A mesma data de meio ano: a semana dela (7 dias) também não tem ninguém.
+igual('semana sem ninguém: o cartão diz, em vez de sumir', await p.evaluate((dia) => {
   const original = window.hoje;
-  window.hoje = () => '2026-01-01';
+  window.hoje = () => dia;
   const r = /Ninguém faz aniversário/.test(dashAniversarios());
   window.hoje = original;
   return r;
-}), true);
+}, DIA_VAZIO), true);
 
 /* ══════════════════════════════════════════════════════════════════════════
    4 — ⚠ SÓ AVISA
