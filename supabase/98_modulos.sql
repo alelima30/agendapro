@@ -11113,6 +11113,235 @@ grant execute on function public.ver_chamado_plataforma(uuid) to authenticated;
 grant execute on function public.responder_chamado_plataforma(uuid, text, boolean) to authenticated;
 grant execute on function public.fechar_chamado_plataforma(uuid) to authenticated;
 
+create table if not exists public.whatsapp_conexoes (
+  salao_id        uuid primary key references public.saloes(id) on delete cascade,
+  waba_id         text not null,
+  phone_number_id text not null unique,
+  numero          text,
+  nome_exibido    text,
+  token           text not null,
+  pin             text,
+  modelos         text[] not null default '{}',
+  estado          text not null default 'aguardando'
+                  check (estado in ('aguardando','ativo','erro')),
+  erro_codigo     text,
+  erro            text,
+  conectado_por   uuid references public.perfis(id) on delete set null,
+  conectado_em    timestamptz not null default now(),
+  verificado_em   timestamptz
+);
+alter table public.whatsapp_conexoes enable row level security;
+revoke all on table public.whatsapp_conexoes from public, anon, authenticated;
+comment on table public.whatsapp_conexoes is
+  'O WhatsApp do próprio salão (Cadastro Incorporado da Meta). Sem RLS aberto: só a borda lê. A chave nunca vai ao navegador.';
+alter table public.notificacoes add column if not exists remetente text;
+comment on column public.notificacoes.remetente is
+  'O número (phone_number_id) do próprio salão, quando a mensagem saiu por ele. Nulo: saiu pelo número do AgendaPro.';
+create or replace function public.whatsapp_proprio_pode(p_salao uuid, p_quem uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select p_quem is not null and exists (
+    select 1 from public.vinculos v
+     where v.perfil_id = p_quem and v.salao_id = p_salao
+       and v.status = 'ativo' and v.papel in ('dono','admin'))
+$$;
+create or replace function public.whatsapp_proprio_estado(p_salao uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select case when c.salao_id is null then jsonb_build_object('conectado', false)
+         else jsonb_build_object(
+           'conectado', true,
+           'numero', c.numero,
+           'nome', c.nome_exibido,
+           'estado', c.estado,
+           'erro_codigo', c.erro_codigo,
+           'erro', c.erro,
+           'modelos', cardinality(c.modelos),
+           'conectado_em', c.conectado_em,
+           'verificado_em', c.verificado_em) end
+    from (select 1) um
+    left join public.whatsapp_conexoes c on c.salao_id = p_salao
+$$;
+create or replace function public.whatsapp_proprio_ver(p_salao uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.whatsapp_proprio_pode(p_salao, auth.uid()) then
+    raise exception 'Só o dono ou quem administra o salão vê a conexão do WhatsApp.'
+      using errcode = 'insufficient_privilege';
+  end if;
+  return public.whatsapp_proprio_estado(p_salao);
+end $$;
+create or replace function public.whatsapp_conexao_da_borda(p_salao uuid, p_quem uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v public.whatsapp_conexoes%rowtype; v_tipo text;
+begin
+  if not public.whatsapp_proprio_pode(p_salao, p_quem) then
+    raise exception 'Só o dono ou quem administra o salão conecta o WhatsApp.'
+      using errcode = 'insufficient_privilege';
+  end if;
+  select tipo into v_tipo from public.saloes where id = p_salao;
+  select * into v from public.whatsapp_conexoes where salao_id = p_salao;
+  return jsonb_build_object(
+    'restaurante', coalesce(v_tipo = 'restaurante', false),
+    'conexao', case when v.salao_id is null then null else jsonb_build_object(
+      'waba_id', v.waba_id,
+      'phone_number_id', v.phone_number_id,
+      'token', v.token,
+      'numero', v.numero,
+      'estado', v.estado,
+      'modelos', to_jsonb(v.modelos)) end);
+end $$;
+create or replace function public.whatsapp_conexao_gravar(
+  p_salao uuid, p_quem uuid, p_waba text, p_telefone text,
+  p_numero text, p_nome text, p_token text, p_pin text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not public.whatsapp_proprio_pode(p_salao, p_quem) then
+    raise exception 'Só o dono ou quem administra o salão conecta o WhatsApp.'
+      using errcode = 'insufficient_privilege';
+  end if;
+  if coalesce(btrim(p_waba), '') = '' or coalesce(btrim(p_telefone), '') = ''
+     or coalesce(btrim(p_token), '') = '' then
+    raise exception 'Faltou a conta, o número ou a chave da Meta.'
+      using errcode = 'check_violation';
+  end if;
+  if exists (select 1 from public.whatsapp_conexoes
+              where phone_number_id = btrim(p_telefone) and salao_id <> p_salao) then
+    raise exception 'Este número já está conectado a outro salão do AgendaPro.'
+      using errcode = 'unique_violation';
+  end if;
+  insert into public.whatsapp_conexoes as c
+    (salao_id, waba_id, phone_number_id, numero, nome_exibido, token, pin,
+     modelos, estado, erro_codigo, erro, conectado_por, conectado_em, verificado_em)
+  values
+    (p_salao, btrim(p_waba), btrim(p_telefone), nullif(btrim(p_numero), ''),
+     nullif(btrim(p_nome), ''), p_token, nullif(btrim(coalesce(p_pin, '')), ''),
+     '{}', 'aguardando', null, null, p_quem, now(), null)
+  on conflict (salao_id) do update
+     set waba_id = excluded.waba_id,
+         phone_number_id = excluded.phone_number_id,
+         numero = excluded.numero,
+         nome_exibido = excluded.nome_exibido,
+         token = excluded.token,
+         pin = excluded.pin,
+         modelos = '{}', estado = 'aguardando',
+         erro_codigo = null, erro = null,
+         conectado_por = excluded.conectado_por,
+         conectado_em = now(), verificado_em = null;
+  return public.whatsapp_proprio_estado(p_salao);
+end $$;
+create or replace function public.whatsapp_modelos_gravar(
+  p_salao uuid, p_modelos text[],
+  p_erro_codigo text default null, p_erro text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_erro text := nullif(btrim(coalesce(p_erro, '')), '');
+        v_mod text[] := coalesce(p_modelos, '{}');
+begin
+  update public.whatsapp_conexoes
+     set modelos = case when v_erro is null then v_mod else modelos end,
+         erro_codigo = case when v_erro is null then null else nullif(btrim(coalesce(p_erro_codigo, '')), '') end,
+         erro = left(v_erro, 300),
+         estado = case when v_erro is not null then 'erro'
+                       when cardinality(v_mod) > 0 then 'ativo'
+                       else 'aguardando' end,
+         verificado_em = now()
+   where salao_id = p_salao;
+  return public.whatsapp_proprio_estado(p_salao);
+end $$;
+create or replace function public.whatsapp_conexao_apagar(p_salao uuid, p_quem uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not public.whatsapp_proprio_pode(p_salao, p_quem) then
+    raise exception 'Só o dono ou quem administra o salão desconecta o WhatsApp.'
+      using errcode = 'insufficient_privilege';
+  end if;
+  delete from public.whatsapp_conexoes where salao_id = p_salao;
+  return public.whatsapp_proprio_estado(p_salao);
+end $$;
+create or replace function public.whatsapp_remetentes()
+returns table (salao_id uuid, phone_number_id text, token text, modelos text[])
+language sql stable security definer set search_path = public as $$
+  select c.salao_id, c.phone_number_id, c.token, c.modelos
+    from public.whatsapp_conexoes c
+   where c.estado = 'ativo' and cardinality(c.modelos) > 0
+$$;
+create or replace function public.whatsapp_modelo_fora(p_salao uuid, p_modelo text)
+returns void language sql security definer set search_path = public as $$
+  update public.whatsapp_conexoes
+     set modelos = array_remove(modelos, p_modelo),
+         estado = case when estado = 'ativo'
+                        and cardinality(array_remove(modelos, p_modelo)) = 0
+                       then 'aguardando' else estado end
+   where salao_id = p_salao;
+$$;
+create or replace function public.whatsapp_conexao_erro(p_salao uuid, p_codigo text, p_msg text)
+returns void language sql security definer set search_path = public as $$
+  update public.whatsapp_conexoes
+     set estado = 'erro',
+         erro_codigo = nullif(btrim(coalesce(p_codigo, '')), ''),
+         erro = left(coalesce(nullif(btrim(coalesce(p_msg, '')), ''), 'A Meta recusou o envio pelo número do salão.'), 300)
+   where salao_id = p_salao;
+$$;
+create or replace function public.notificacao_pelo_salao(p_id uuid, p_remetente text)
+returns void language sql security definer set search_path = public as $$
+  update public.notificacoes
+     set remetente = nullif(btrim(coalesce(p_remetente, '')), '')
+   where id = p_id;
+$$;
+create or replace function public.mensagens_no_mes(p_salao uuid)
+returns int language sql stable security definer set search_path = public as $$
+  with mes as (select c.ini from public.ciclo_mensagens(p_salao) c)
+  select ((select count(*)
+             from public.notificacoes n, mes
+            where n.salao_id = p_salao
+              and n.status in ('enviado','entregue','lido')
+              and n.enviado_em >= mes.ini
+              and n.tipo not like 'crediario%'
+              and n.remetente is null)
+        + (select count(*)
+             from public.campanha_destinatarios d, mes
+            where d.salao_id = p_salao
+              and d.status = 'enviado'
+              and d.enviado_em >= mes.ini))::int
+$$;
+create or replace function public.crediario_mensagens_no_mes(p_salao uuid)
+returns int language sql stable security definer set search_path = public as $$
+  select count(*)::int
+    from public.notificacoes n, public.ciclo_mensagens(p_salao) c
+   where n.salao_id = p_salao
+     and n.status in ('enviado','entregue','lido')
+     and n.enviado_em >= c.ini
+     and n.tipo like 'crediario%'
+     and n.remetente is null
+$$;
+revoke all on function public.whatsapp_proprio_pode(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.whatsapp_proprio_estado(uuid) from public, anon, authenticated;
+revoke all on function public.whatsapp_proprio_ver(uuid) from public, anon;
+revoke all on function public.whatsapp_conexao_da_borda(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.whatsapp_conexao_gravar(uuid, uuid, text, text, text, text, text, text)
+  from public, anon, authenticated;
+revoke all on function public.whatsapp_modelos_gravar(uuid, text[], text, text) from public, anon, authenticated;
+revoke all on function public.whatsapp_conexao_apagar(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.whatsapp_remetentes() from public, anon, authenticated;
+revoke all on function public.whatsapp_modelo_fora(uuid, text) from public, anon, authenticated;
+revoke all on function public.whatsapp_conexao_erro(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.notificacao_pelo_salao(uuid, text) from public, anon, authenticated;
+revoke all on function public.mensagens_no_mes(uuid) from public, anon, authenticated;
+revoke all on function public.crediario_mensagens_no_mes(uuid) from public, anon, authenticated;
+grant execute on function public.whatsapp_proprio_ver(uuid) to authenticated;
+grant execute on function public.whatsapp_conexao_da_borda(uuid, uuid) to service_role;
+grant execute on function public.whatsapp_conexao_gravar(uuid, uuid, text, text, text, text, text, text) to service_role;
+grant execute on function public.whatsapp_proprio_estado(uuid) to service_role;
+grant execute on function public.whatsapp_modelos_gravar(uuid, text[], text, text) to service_role;
+grant execute on function public.whatsapp_conexao_apagar(uuid, uuid) to service_role;
+grant execute on function public.whatsapp_remetentes() to service_role;
+grant execute on function public.whatsapp_modelo_fora(uuid, text) to service_role;
+grant execute on function public.whatsapp_conexao_erro(uuid, text, text) to service_role;
+grant execute on function public.notificacao_pelo_salao(uuid, text) to service_role;
+grant execute on function public.mensagens_no_mes(uuid) to service_role;
+comment on function public.whatsapp_proprio_ver(uuid) is
+  'A conexão do WhatsApp do próprio salão, para o painel: número, nome e estado. Nunca a chave.';
+comment on function public.whatsapp_remetentes() is
+  'Os salões que mandam pelo próprio número agora, com a chave e os modelos aprovados. Só service_role (o worker).';
+
 alter table public.agendamentos
   add column if not exists gerenciar_token uuid not null default gen_random_uuid();
 alter table public.lista_espera

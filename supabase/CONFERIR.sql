@@ -1342,6 +1342,27 @@ with conferencia(ordem, item, veredito, detalhe) as (
                 or has_function_privilege('anon', 'public.duvidas_limpas(jsonb)', 'execute')
               then 'cole a parte 2 de novo (63_duvidas_casa)' else '' end
   union all
+  /* O WhatsApp do próprio salão (65): a conexão pela Meta, fechada para o
+     navegador (a chave do número fica só para a borda), e a franquia sem as
+     mensagens que saem pelo número do salão. */
+  select 83, 'WhatsApp do próprio salão',
+         case when to_regclass('public.whatsapp_conexoes') is null
+                or to_regprocedure('public.whatsapp_proprio_ver(uuid)') is null
+                or to_regprocedure('public.whatsapp_remetentes()') is null
+                or has_function_privilege('anon', 'public.whatsapp_remetentes()', 'execute')
+                or has_function_privilege('authenticated', 'public.whatsapp_remetentes()', 'execute')
+                or has_table_privilege('authenticated', 'public.whatsapp_conexoes', 'select')
+                or to_regprocedure('public.notificacao_pelo_salao(uuid,text)') is null
+              then 'FALTA' else 'certo' end,
+         case when to_regclass('public.whatsapp_conexoes') is null
+                or to_regprocedure('public.whatsapp_proprio_ver(uuid)') is null
+                or to_regprocedure('public.whatsapp_remetentes()') is null
+                or has_function_privilege('anon', 'public.whatsapp_remetentes()', 'execute')
+                or has_function_privilege('authenticated', 'public.whatsapp_remetentes()', 'execute')
+                or has_table_privilege('authenticated', 'public.whatsapp_conexoes', 'select')
+                or to_regprocedure('public.notificacao_pelo_salao(uuid,text)') is null
+              then 'cole a parte 2 de novo (65_whatsapp_proprio)' else '' end
+  union all
   /* O suporte por chamado (64): o botão Suporte do painel e a lista no admin.
      E a cliente do link fora: só a equipe abre chamado pelo salão. */
   select 82, 'Suporte por chamado',
