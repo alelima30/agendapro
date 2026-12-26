@@ -1,0 +1,63 @@
+/* AgendaPro — as páginas de Termos de uso e Política de privacidade.
+   Sozinhas, como a página de venda (conheca.html): não carregam o estilo.css
+   do painel, e as cores são as mesmas da página de venda (o azul do botão
+   "Criar conta grátis", o papel creme e o azul-escuro do rodapé). */
+:root{
+  --azul:#2563EB;
+  --papel:#F8F5EE; --branco:#FFFFFF; --borda:#E4DED3;
+  --txt:#0F172A; --txt2:#475569; --txt3:#64748B;
+  --destaque:#EEF3FE; --destaque-borda:#C7D7FB;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --papel:#0F172A; --branco:#172033; --borda:#26324A;
+    --txt:#F1F5F9; --txt2:#CBD5E1; --txt3:#94A3B8;
+    --destaque:#16233F; --destaque-borda:#2B4377; --azul:#60A5FA;
+  }
+}
+:root[data-theme="dark"]{
+  --papel:#0F172A; --branco:#172033; --borda:#26324A;
+  --txt:#F1F5F9; --txt2:#CBD5E1; --txt3:#94A3B8;
+  --destaque:#16233F; --destaque-borda:#2B4377; --azul:#60A5FA;
+}
+*{ box-sizing:border-box }
+html{ -webkit-text-size-adjust:100% }
+body{ margin:0; background:var(--papel); color:var(--txt);
+  font:16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
+a{ color:var(--azul) }
+.topo{ border-bottom:1px solid var(--borda); background:var(--branco) }
+.topo .casca{ display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding-top:12px; padding-bottom:12px }
+.topo img{ height:26px; display:block }
+.topo nav{ display:flex; gap:14px; font-size:14px; flex-wrap:wrap; justify-content:flex-end }
+.topo nav a{ color:var(--txt2); text-decoration:none; font-weight:600 }
+.topo nav a[aria-current="page"]{ color:var(--azul) }
+.casca{ max-width:780px; margin:0 auto; padding:0 16px }
+main.casca{ padding-top:28px; padding-bottom:40px }
+h1{ font-size:clamp(28px, 5vw, 38px); line-height:1.15; letter-spacing:-.015em; margin:0 0 6px }
+.data{ color:var(--txt3); font-size:14px; margin:0 0 22px }
+h2{ font-size:20px; line-height:1.3; margin:34px 0 8px; scroll-margin-top:16px }
+h3{ font-size:16px; margin:20px 0 4px }
+p, li{ color:var(--txt2) }
+p b, li b{ color:var(--txt) }
+ul{ padding-left:20px; margin:8px 0 }
+li{ margin:4px 0 }
+.resumo{ background:var(--destaque); border:1px solid var(--destaque-borda); border-radius:14px;
+  padding:14px 18px; margin:0 0 8px }
+.resumo b.tit{ display:block; color:var(--txt); margin-bottom:4px }
+.resumo ul{ margin:4px 0 0 }
+.indice{ columns:2 220px; column-gap:24px; padding-left:20px; margin:16px 0 0; font-size:15px }
+.indice li{ break-inside:avoid }
+.quem{ list-style:none; padding:14px 18px; margin:10px 0; border:1px solid var(--borda);
+  border-radius:14px; background:var(--branco) }
+.quem li{ margin:2px 0 }
+.quem [hidden]{ display:none }
+.rodape{ border-top:1px solid var(--borda); padding:18px 0 8px; font-size:14px; color:var(--txt3) }
+.rodape a{ color:var(--txt2) }
+.rodape-legal{ max-width:780px; margin:6px auto 28px; padding:0 16px; font-size:11px;
+  color:var(--txt3); text-align:center }
+.rodape-legal a{ color:var(--txt3) }
+@media print{
+  .topo nav, .indice{ display:none }
+  body{ background:#fff; color:#000 }
+}
