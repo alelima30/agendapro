@@ -35,6 +35,39 @@ window.AGENDAPRO = {
   ambiente: 'produção',
 };
 
+/* ── O WHATSAPP DO PRÓPRIO SALÃO (Cadastro Incorporado da Meta) ────────────
+   Com os dois números abaixo VAZIOS, o painel nem mostra o botão "Conectar
+   meu WhatsApp": tudo sai pelo número do AgendaPro, como sempre.
+
+   Onde achar (o passo a passo inteiro está em
+   supabase/functions/conectar-whatsapp/README.md):
+     appId     developers.facebook.com → o app → Configurações → Básico →
+               "ID do aplicativo"
+     configId  no mesmo app → Login do Facebook para Empresas →
+               Configurações → a configuração criada → "Identificação da
+               configuração"
+
+   Nenhum dos dois é segredo: aparecem no código de qualquer site que usa o
+   login do Facebook. O segredo — a "Chave secreta do aplicativo" — fica SÓ no
+   Supabase (Edge Functions → Secrets), nunca aqui.
+
+   `saloesTeste`: até a Meta aprovar o app para todos (a Revisão do App), só
+   quem tem papel no app consegue terminar a conexão. Ponha aqui o endereço do
+   salão de teste (o que vem depois de `?salao=` no link da cliente), e só ele
+   vê o botão. Depois da aprovação, `liberado: true` mostra para todos.
+   ──────────────────────────────────────────────────────────────────────── */
+window.AGENDAPRO.whatsappDoSalao = {
+  appId: '2013156989368071',
+  configId: '1789805846145125',
+  liberado: false,
+  // O salão de teste: o Salão Megatop (agendar.html?salao=salao-megatop-2).
+  saloesTeste: ['salao-megatop-2'],
+  // O número que continua no WhatsApp Business do celular (a "coexistência").
+  recurso: 'whatsapp_business_app_onboarding',
+  // A versão da Graph API para o SDK da Meta. A v21.0 sai do ar em jan/2027.
+  versao: 'v24.0',
+};
+
 /* ── POR QUE ISTO SAIU DE VAZIO ────────────────────────────────────────────
    Ficou vazio por um tempo de propósito: com o site em demonstração, quem
    entrasse não sujaria o banco de verdade.

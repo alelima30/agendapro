@@ -286,6 +286,10 @@ rodar "pacote com agenda fixa" node "$AQUI/pacote-agenda.test.mjs"
 rodar "módulos adicionais" node "$AQUI/adicionais-tela.test.mjs"
 rodar "crediário" node "$AQUI/crediario-tela.test.mjs"
 rodar "o horário do + Agendamento" node "$AQUI/horario-form.test.mjs"
+# O WhatsApp do próprio salão: a conversa com a Meta, por qual número sai cada
+# mensagem, e o cartão "Conectar meu WhatsApp" no painel.
+rodar "WhatsApp do salão" node "$AQUI/whatsapp-proprio.test.mjs"
+rodar "WhatsApp do salão na tela" node "$AQUI/whatsapp-proprio-tela.test.mjs"
 
 echo ""
 if [ "$falhou" -eq 0 ]; then

@@ -2198,7 +2198,7 @@ function ligarViradaDoDia(){
 
    Sobe a cada correção publicada. É o mesmo número do `sw.js`, e é de
    propósito: se os dois discordassem, o carimbo mentiria. */
-const VERSAO_APP = 'v9.7afad0';
+const VERSAO_APP = 'v9.e8c437';
 
 function recarregarDeVerdade(){
   /* Recarregar com F5 pode devolver a mesma página do cache. Isto derruba o
@@ -12156,6 +12156,13 @@ function pintarSalao(){
       <p id="estadoAvisosCelular" class="secao-sub" style="margin:8px 0 12px"></p>
       <button type="button" class="btn btn-p" onclick="abrirAvisosCelular()">Avisos neste celular</button>
     </div>
+    <!-- O WHATSAPP DO PROPRIO SALAO (65_whatsapp_proprio.sql). Escondido ate o
+         config.js ter o appId e o configId da Meta, e so para quem administra.
+         Quem pinta e pintarWhatsSalao(). -->
+    <div class="card" id="cartaoWhatsSalao" style="margin-bottom:16px" hidden>
+      <h3 class="secao" style="margin-top:0">WhatsApp do salão</h3>
+      <div id="whatsSalaoCorpo"></div>
+    </div>
     <div class="card">
       <h3 class="secao" style="margin-top:0">Mensagens da agenda</h3>
       <p class="secao-sub">Para o cliente: a confirmação e o lembrete antes
@@ -12371,7 +12378,7 @@ const horasDoDia = (sel, val) => {
 };
 
 function pintarNotificacoes(soVisibilidade){
-  if(!soVisibilidade) pintarEstadoAvisosCelular();
+  if(!soVisibilidade){ pintarEstadoAvisosCelular(); pintarWhatsSalao(); }
   const marcar = (id, v) => { const e = document.getElementById(id); if(e) e.checked = !!v; };
   const escolher = (id, v) => { const e = document.getElementById(id); if(e) e.value = String(v); };
 
@@ -12473,6 +12480,310 @@ function pintarAvisoWhats(saindo){
         Elas são preparadas com o horário certo e aparecem aqui embaixo com o
         estado real: <b>pendente</b> é a que ainda não saiu — pendente quer
         dizer pendente, não enviada.</div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   O WHATSAPP DO PRÓPRIO SALÃO (65_whatsapp_proprio.sql e a borda
+   conectar-whatsapp)
+
+   O dono toca em "Conectar meu WhatsApp", a janela da Meta abre (o Cadastro
+   Incorporado), ele entra na conta dele, escolhe o número do WhatsApp
+   Business do salão e confirma. A janela devolve um CÓDIGO, que vai para a
+   borda; é lá, no servidor, que ele vira a chave do número — o navegador
+   nunca vê chave nenhuma.
+
+   Depois disso a Meta aprova as mensagens na conta do salão, uma por uma.
+   Enquanto uma não está aprovada, ela continua saindo pelo número do
+   AgendaPro: a tela diz isso, e verifica sozinha enquanto está aberta.
+
+   ⚠ DESLIGADO POR PADRÃO. Sem o appId e o configId no config.js, o cartão
+   nem aparece. Com eles, aparece só para os salões de `saloesTeste` até
+   `liberado: true` (a Meta só deixa terminar a conexão quem tem papel no app
+   enquanto a Revisão do App não sai).
+   ═══════════════════════════════════════════════════════════════════════════ */
+const WS = { estado: null, modelos: null, ocupado: false, erro: '', carregou: null };
+let wsSessao = null, wsTimer = null, fbPronto = null;
+
+function configWhatsSalao(){ return (window.AGENDAPRO || {}).whatsappDoSalao || {}; }
+
+function whatsSalaoVisivel(){
+  const c = configWhatsSalao();
+  if(!NA_NUVEM || !c.appId || !c.configId) return false;
+  if(!['dono','admin'].includes(meuPapel())) return false;
+  if(c.liberado === true) return true;
+  const sl = acharSalao(salaoAtual) || {};
+  return (c.saloesTeste || []).some(x => x && (x === sl.slug || x === sl.id));
+}
+
+/* A janela da Meta conta a conta e o número por mensagem (postMessage), e não
+   pela resposta do login. Só vale o que vem do facebook.com. */
+window.addEventListener('message', ev => {
+  let host = '';
+  try{ host = new URL(ev.origin).hostname; }catch(e){ return; }
+  if(!/(^|\.)facebook\.com$/.test(host)) return;
+  let d = ev.data;
+  if(typeof d === 'string'){ try{ d = JSON.parse(d); }catch(e){ return; } }
+  if(!d || d.type !== 'WA_EMBEDDED_SIGNUP') return;
+  const x = d.data || {};
+  const evento = String(d.event || '');
+  if(evento.startsWith('FINISH')){
+    wsSessao = { evento, waba: String(x.waba_id || ''), telefone: String(x.phone_number_id || '') };
+  }else if(evento === 'CANCEL'){
+    wsSessao = { cancelou: true, etapa: String(x.current_step || '') };
+  }else if(evento === 'ERROR'){
+    wsSessao = { erro: String(x.error_message || '') };
+  }
+});
+
+/* O SDK da Meta, carregado só quando o cartão aparece. Carregar ANTES do
+   clique importa: a janela da Meta é um pop-up, e o navegador só deixa abrir
+   pop-up no próprio toque — esperar o SDK baixar depois do toque faria o
+   bloqueador de pop-up engolir a janela. */
+function carregarFacebook(){
+  if(fbPronto) return fbPronto;
+  const c = configWhatsSalao();
+  fbPronto = new Promise((pronto, falhou) => {
+    if(window.FB && window.FB.login){ pronto(window.FB); return; }
+    window.fbAsyncInit = function(){
+      try{
+        window.FB.init({ appId: c.appId, autoLogAppEvents: true, xfbml: false, version: c.versao || 'v24.0' });
+        pronto(window.FB);
+      }catch(e){ falhou(e); }
+    };
+    const s = document.createElement('script');
+    s.src = 'https://connect.facebook.net/pt_BR/sdk.js';
+    s.async = true; s.defer = true; s.crossOrigin = 'anonymous';
+    s.onerror = () => { fbPronto = null;
+      falhou(new Error('Não consegui abrir a janela da Meta. Confira a internet e tente de novo.')); };
+    document.head.appendChild(s);
+  });
+  return fbPronto;
+}
+
+function textoErroWhatsSalao(e){
+  const c = String((e && e.erro_codigo) || '');
+  if(c === '190') return 'A Meta desfez a autorização do AgendaPro (o acesso foi removido, ou a senha do Facebook mudou).';
+  if(c === '131042') return 'A Meta recusou a forma de pagamento da conta do WhatsApp do salão. Confira o cartão no Gerenciador do WhatsApp (business.facebook.com).';
+  if(c === '131031') return 'A Meta bloqueou a conta do WhatsApp Business do salão. O motivo aparece no Gerenciador do WhatsApp.';
+  if(c === '133010' || c === '131045') return 'O número não está registrado na plataforma do WhatsApp.';
+  if(c === '10' || c === '200') return 'O AgendaPro perdeu a permissão para mandar por este número.';
+  if(c === '368') return 'A Meta bloqueou o número por um tempo, por política de uso. O aviso aparece no Gerenciador do WhatsApp.';
+  return 'A Meta recusou as mensagens pelo número do salão' + (c ? ' (código ' + c + ')' : '') + '.';
+}
+
+function pintarWhatsSalao(){
+  const cartao = document.getElementById('cartaoWhatsSalao');
+  const corpo = document.getElementById('whatsSalaoCorpo');
+  if(!cartao || !corpo) return;
+  // Trocou de salão: o estado guardado era do outro.
+  if(WS.salao !== salaoAtual){
+    Object.assign(WS, { salao: salaoAtual, estado: null, modelos: null, erro: '', carregou: null });
+  }
+  const visivel = whatsSalaoVisivel();
+  cartao.hidden = !visivel;
+  if(!visivel) return;
+
+  /* No modo suporte a conta logada é a da plataforma: o banco não mostra a
+     conexão a ela (whatsapp_proprio_ver é só do dono e de quem administra),
+     e conectar é decisão de quem paga a conta da Meta. A tela diz isso em vez
+     de "não está pronta no servidor", que apontaria para o lugar errado. */
+  if(emSuporte()){
+    corpo.innerHTML = `<p class="secao-sub">No modo suporte a conexão do WhatsApp do salão não aparece:
+      só o dono ou quem administra o salão vê e conecta.</p>`;
+    return;
+  }
+
+  const e = WS.estado;
+  const m = WS.modelos;
+  const ocupado = WS.ocupado ? ' disabled' : '';
+  const erro = WS.erro ? `<div class="aviso atencao" style="margin:12px 0 0">${escapar(WS.erro)}</div>` : '';
+  const numero = e && e.numero ? `<b>${escapar(e.numero)}</b>${e.nome ? ' (' + escapar(e.nome) + ')' : ''}` : 'o número do salão';
+  const contagem = m && m.total
+    ? `<p class="secao-sub" style="margin:8px 0 0">${m.aprovados} de ${m.total} mensagens aprovadas pela Meta`
+      + (m.aguardando ? `, ${m.aguardando} aguardando` : '') + '.'
+      + (m.recusados && m.recusados.length ? ' As recusadas continuam saindo pelo número do AgendaPro.' : '') + '</p>'
+    : '';
+  const botoes = (...b) => `<div class="card-acoes" style="margin-top:14px;flex-wrap:wrap">${b.join('')}</div>`;
+  const btVerificar = `<button type="button" class="btn" onclick="verificarWhatsSalao()"${ocupado}>Verificar agora</button>`;
+  const btDesconectar = `<button type="button" class="btn" onclick="desconectarWhatsSalao()"${ocupado}>Desconectar</button>`;
+
+  if(!e){
+    corpo.innerHTML = `<p class="secao-sub">${WS.carregou === false
+      ? 'A conexão do WhatsApp do salão ainda não está pronta no servidor.' : 'Carregando…'}</p>` + erro;
+    return;
+  }
+  if(!e.conectado){
+    corpo.innerHTML = `
+      <p class="secao-sub">Hoje as mensagens automáticas saem do número do AgendaPro, com o nome do
+        salão no texto. Conectando o <b>WhatsApp Business do salão</b>, as mensagens para a cliente
+        passam a sair do número do salão.</p>
+      <ul class="secao-sub" style="margin:8px 0 0;padding-left:20px">
+        <li>O celular continua funcionando como sempre: as conversas seguem no aplicativo.</li>
+        <li>A Meta cobra essas mensagens direto no cartão cadastrado na conta do WhatsApp do salão,
+          e elas <b>não gastam as mensagens do seu plano</b>.</li>
+        <li>Os avisos para a equipe (horário novo, resumo do dia) continuam pelo AgendaPro.</li>
+      </ul>
+      ${botoes(`<button type="button" class="btn btn-p" id="btConectarWhats" onclick="conectarWhatsSalao()"${ocupado}>${
+        WS.ocupado ? 'Conectando…' : 'Conectar meu WhatsApp'}</button>`)}
+      <p class="secao-sub" style="margin-top:8px">Abre uma janela da Meta (Facebook): você entra na sua
+        conta, escolhe o número do salão e confirma. Precisa ser o WhatsApp Business, atualizado.</p>${erro}`;
+    carregarFacebook().catch(() => {});
+    return;
+  }
+  if(e.estado === 'erro'){
+    corpo.innerHTML = `
+      <div class="aviso atencao" style="margin-bottom:0"><b>As mensagens pararam de sair pelo número do salão.</b>
+        ${escapar(textoErroWhatsSalao(e))} Enquanto isso, elas saem pelo número do AgendaPro: a cliente
+        continua recebendo.</div>
+      ${botoes(`<button type="button" class="btn btn-p" onclick="conectarWhatsSalao()"${ocupado}>Conectar de novo</button>`, btDesconectar)}${erro}`;
+    carregarFacebook().catch(() => {});
+    return;
+  }
+  if(e.estado === 'ativo'){
+    corpo.innerHTML = `
+      <div class="aviso ok" style="margin-bottom:0"><b>As mensagens para a cliente estão saindo do número do salão:</b>
+        ${numero}. Elas não gastam as mensagens do seu plano.</div>
+      ${contagem}${botoes(btVerificar, btDesconectar)}${erro}`;
+    return;
+  }
+  corpo.innerHTML = `
+    <div class="aviso info" style="margin-bottom:0"><b>Conectado: ${numero}.</b> A Meta está aprovando as
+      mensagens na conta do salão (costuma levar alguns minutos). Até lá, elas continuam saindo pelo número
+      do AgendaPro.</div>
+    ${contagem}${botoes(btVerificar, btDesconectar)}${erro}`;
+}
+
+/* Abre a aba: lê o estado (sem a chave, que o banco não entrega ao painel). */
+async function carregarWhatsSalao(){
+  if(!whatsSalaoVisivel() || emSuporte()){ pintarWhatsSalao(); return; }
+  pintarWhatsSalao();
+  const alvo = salaoAtual;
+  let estado = null, carregou = true;
+  try{
+    const r = await Dados.chamar('whatsapp_proprio_ver', { p_salao: alvo });
+    estado = (Array.isArray(r) ? r[0] : r) || { conectado: false };
+  }catch(e){
+    // Banco sem o 65_whatsapp_proprio.sql.
+    carregou = false;
+  }
+  if(alvo !== salaoAtual) return;
+  WS.estado = estado; WS.carregou = carregou;
+  pintarWhatsSalao();
+  if(WS.estado && WS.estado.conectado && WS.estado.estado === 'aguardando'){
+    await verificarWhatsSalao(true);
+    acompanharWhatsSalao(0);
+  }
+}
+
+function conectarWhatsSalao(){
+  if(emSuporte()) return avisoDoSuporte('conectar o WhatsApp do salão');
+  const c = configWhatsSalao();
+  WS.erro = '';
+  wsSessao = null;
+  /* ⚠ `FB.login` NO PRÓPRIO TOQUE, sem esperar nada antes: é ele que abre o
+     pop-up. O SDK já foi carregado quando o cartão apareceu. */
+  const abrir = FB => {
+    WS.ocupado = true; pintarWhatsSalao();
+    // Função comum, não `async`: o SDK da Meta recusa callback assíncrono.
+    FB.login(function(resp){
+      const code = resp && resp.authResponse && resp.authResponse.code;
+      terminarConexaoWhats(code || '');
+    }, {
+      config_id: c.configId,
+      response_type: 'code',
+      override_default_response_type: true,
+      /* A janela da versão 4 (a atual): sem `version` e sem
+         `sessionInfoVersion`, que eram das versões 2 e 3. A conta e o número
+         chegam pela mensagem WA_EMBEDDED_SIGNUP, lida lá em cima. */
+      extras: { setup: {}, featureType: c.recurso || 'whatsapp_business_app_onboarding' },
+    });
+  };
+  if(window.FB && window.FB.login) return abrir(window.FB);
+  WS.ocupado = true; pintarWhatsSalao();
+  carregarFacebook().then(abrir).catch(e => {
+    WS.ocupado = false; WS.erro = e.message || 'Não consegui abrir a janela da Meta.'; pintarWhatsSalao();
+  });
+}
+
+async function terminarConexaoWhats(code){
+  if(!code){
+    WS.ocupado = false;
+    WS.erro = wsSessao && wsSessao.erro
+      ? 'A janela da Meta avisou um problema: ' + wsSessao.erro
+      : 'A conexão não foi até o fim. Quando quiser, toque em Conectar de novo.';
+    pintarWhatsSalao();
+    return;
+  }
+  // A conta e o número chegam por mensagem da janela, às vezes um instante
+  // depois da resposta. Sem eles, a borda pergunta à Meta.
+  for(let i = 0; i < 15 && !(wsSessao && wsSessao.evento); i++){
+    await new Promise(r => setTimeout(r, 100));
+  }
+  const s = wsSessao || {};
+  try{
+    const r = await Dados.borda('conectar-whatsapp', {
+      acao: 'conectar', salaoId: salaoAtual, code,
+      waba: s.waba || '', telefone: s.telefone || '',
+      // Só o 'FINISH' puro é número novo, que precisa ser registrado. Na
+      // dúvida, não registra: registrar um número que está no celular o tiraria de lá.
+      coexistencia: s.evento !== 'FINISH',
+    });
+    WS.estado = r.estado || WS.estado;
+    WS.modelos = r.modelos || null;
+    WS.erro = '';
+  }catch(e){
+    WS.erro = e.message || 'Não consegui conectar. Tente de novo.';
+  }
+  WS.ocupado = false;
+  pintarWhatsSalao();
+  acompanharWhatsSalao(0);
+}
+
+async function verificarWhatsSalao(silencioso){
+  if(!silencioso){ WS.ocupado = true; WS.erro = ''; pintarWhatsSalao(); }
+  const alvo = salaoAtual;
+  try{
+    const r = await Dados.borda('conectar-whatsapp', { acao: 'verificar', salaoId: alvo });
+    if(alvo !== salaoAtual) return;
+    WS.estado = r.estado || WS.estado;
+    WS.modelos = r.modelos || WS.modelos;
+  }catch(e){
+    if(!silencioso) WS.erro = e.message || 'Não consegui falar com a Meta agora.';
+  }
+  WS.ocupado = false;
+  pintarWhatsSalao();
+}
+
+/* Enquanto falta modelo para a Meta aprovar e a tela está aberta, pergunta de
+   novo a cada 20 segundos, por uns quatro minutos. Saiu da aba, para. */
+function acompanharWhatsSalao(vezes){
+  clearTimeout(wsTimer);
+  const e = WS.estado || {};
+  const falta = e.conectado && e.estado !== 'erro'
+    && (e.estado === 'aguardando' || (WS.modelos && WS.modelos.aguardando > 0));
+  if(!falta || vezes >= 12) return;
+  wsTimer = setTimeout(async () => {
+    const cartao = document.getElementById('cartaoWhatsSalao');
+    if(!cartao || cartao.hidden || subAbaSalao !== 'notificacoes') return;
+    await verificarWhatsSalao(true);
+    acompanharWhatsSalao(vezes + 1);
+  }, 20000);
+}
+
+async function desconectarWhatsSalao(){
+  if(emSuporte()) return avisoDoSuporte('desconectar o WhatsApp do salão');
+  if(!confirm('Desconectar o WhatsApp do salão?\n\nAs mensagens automáticas voltam a sair '
+            + 'pelo número do AgendaPro.')) return;
+  WS.ocupado = true; WS.erro = ''; pintarWhatsSalao();
+  try{
+    const r = await Dados.borda('conectar-whatsapp', { acao: 'desconectar', salaoId: salaoAtual });
+    WS.estado = r.estado || { conectado: false };
+    WS.modelos = null;
+  }catch(e){
+    WS.erro = e.message || 'Não consegui desconectar. Tente de novo.';
+  }
+  WS.ocupado = false;
+  pintarWhatsSalao();
 }
 
 function salvarNotificacoes(){
@@ -12665,7 +12976,7 @@ function trocarAbaSalao(qual){
   /* O histórico só é buscado quando alguém abre a aba. Buscar sempre seria
      uma ida ao servidor por abertura de "Meu negócio", para uma tabela que a
      maioria das visitas nem olha. */
-  if(qual === 'notificacoes'){ pintarHistoricoNotif(); carregarUsoDoPlano(); }
+  if(qual === 'notificacoes'){ pintarHistoricoNotif(); carregarUsoDoPlano(); carregarWhatsSalao(); }
   travarBloco(document.querySelector('#painelSalao .sub-tela[data-sub="aparencia"]'), 'aparencia');
   if(window.aplicarIcones) aplicarIcones(document.getElementById('painelSalao'));
 }

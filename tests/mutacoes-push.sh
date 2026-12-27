@@ -92,8 +92,8 @@ troca app.html \
 
 echo "7. a tela pede permissão sozinha, ao abrir"
 troca app.html \
-  "  if(!soVisibilidade) pintarEstadoAvisosCelular();" \
-  "  if(!soVisibilidade){ pintarEstadoAvisosCelular(); Notification.requestPermission(); }" \
+  "  if(!soVisibilidade){ pintarEstadoAvisosCelular(); pintarWhatsSalao(); }" \
+  "  if(!soVisibilidade){ pintarEstadoAvisosCelular(); pintarWhatsSalao(); Notification.requestPermission(); }" \
   && rodar "o navegador bloqueia quem pede sem toque"
 
 echo "8. o sino não oferece o aviso (a recepção fica sem caminho)"

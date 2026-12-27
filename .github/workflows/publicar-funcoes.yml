@@ -38,6 +38,7 @@ on:
       - 'supabase/functions/cancelar-cartao/**'
       - 'supabase/functions/adicional/**'
       - 'supabase/functions/saude/**'
+      - 'supabase/functions/conectar-whatsapp/**'
       # O próprio robô: consertar a publicação já publica de novo. Foi o caso do
       # `--yes`, que a ferramenta do Supabase passou a exigir fora do terminal
       # ("Confirmation required ... Nothing was changed") — a função nova
@@ -114,3 +115,11 @@ jobs:
       # do que está errado —, e o banco só deixa o service_role perguntar.
       - name: saude
         run: supabase functions deploy saude --project-ref "$PROJETO" --yes --no-verify-jwt
+
+      # O WhatsApp do próprio salão (conectar-whatsapp/README.md): o botão
+      # "Conectar meu WhatsApp" do painel. Chamada COM o token de sessão do
+      # dono, como as do cartão: a verificação de JWT fica LIGADA. Sem os
+      # segredos META_APP_ID e META_APP_SECRET no Supabase, ela responde 503 e
+      # não faz nada — publicar antes de a Meta aprovar não liga nada.
+      - name: conectar-whatsapp
+        run: supabase functions deploy conectar-whatsapp --project-ref "$PROJETO" --yes

@@ -67,7 +67,16 @@ insert into borda_precisa values
   ('public.desligar_cartao(text)',                                  'webhook-mp'),
   ('public.registrar_recorrencia(text,text,numeric,text)',          'webhook-mp'),
   ('public.preparar_adicional(uuid,text,text,uuid,numeric)',        'adicional'),
-  ('public.aplicar_adicional(uuid,text,text,uuid,numeric,numeric)', 'adicional');
+  ('public.aplicar_adicional(uuid,text,text,uuid,numeric,numeric)', 'adicional'),
+  ('public.whatsapp_conexao_da_borda(uuid,uuid)',                   'conectar-whatsapp'),
+  ('public.whatsapp_conexao_gravar(uuid,uuid,text,text,text,text,text,text)', 'conectar-whatsapp'),
+  ('public.whatsapp_modelos_gravar(uuid,text[],text,text)',         'conectar-whatsapp'),
+  ('public.whatsapp_conexao_apagar(uuid,uuid)',                     'conectar-whatsapp'),
+  ('public.whatsapp_proprio_estado(uuid)',                          'conectar-whatsapp'),
+  ('public.whatsapp_remetentes()',                                  'enviar-notificacoes'),
+  ('public.whatsapp_modelo_fora(uuid,text)',                        'enviar-notificacoes'),
+  ('public.whatsapp_conexao_erro(uuid,text,text)',                  'enviar-notificacoes'),
+  ('public.notificacao_pelo_salao(uuid,text)',                      'enviar-notificacoes');
 
 do $$
 declare r record; faltando text := '';

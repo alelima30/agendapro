@@ -131,12 +131,21 @@ preparar() {
   carregar "$RAIZ/supabase/62_ficha_servico.sql"
   carregar "$RAIZ/supabase/63_duvidas_casa.sql"
   carregar "$RAIZ/supabase/64_chamados.sql"
+  carregar "$RAIZ/supabase/65_whatsapp_proprio.sql"
   carregar "$AQUI/00_ajuda.sql"
 }
 
 falhou=0
+# Um arquivo só (`bash tests/rodar.sh whatsapp_proprio.test.sql`), que é o que
+# as mutações usam: um banco novo e aquele teste, sem as conferências do fim.
+# Sem argumento, roda tudo.
+SO="${1:-}"
+if [ -n "$SO" ] && [ ! -f "$AQUI/$SO" ]; then
+  echo "✗ não existe o teste $SO"; exit 2
+fi
 for teste in "$AQUI"/*.test.sql; do
   nome="$(basename "$teste")"
+  if [ -n "$SO" ] && [ "$nome" != "$SO" ]; then continue; fi
   echo ""
   echo "▸ $nome"
   preparar
@@ -145,6 +154,7 @@ for teste in "$AQUI"/*.test.sql; do
   # psql sai por um pipe; PIPESTATUS guarda o código real dele
   [ "${PIPESTATUS[0]}" -eq 0 ] || falhou=1
 done
+if [ -n "$SO" ]; then exit "$falhou"; fi
 
 # ═══════════════════════════════════════════════════════════════════════════
 # O 00_tudo.sql TEM QUE SOBREVIVER À SEGUNDA COLAGEM

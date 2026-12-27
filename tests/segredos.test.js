@@ -68,6 +68,11 @@ const PROIBIDOS = [
   { nome: 'access token do Mercado Pago', re: /\b(APP_USR|TEST)-\d{6,}-\d{6}-[a-f0-9]{20,}/ },
   { nome: 'MP_ACCESS_TOKEN com valor', re: /MP_ACCESS_TOKEN\s*[:=]\s*['"][^'"]{8,}/ },
   { nome: 'MP_WEBHOOK_SECRET com valor', re: /MP_WEBHOOK_SECRET\s*[:=]\s*['"][^'"]{8,}/ },
+  /* O segredo do app da Meta. Com ele, qualquer um troca o código do
+     Cadastro Incorporado pela chave do número de um salão. O config.js leva o
+     appId e o configId (públicos); o segredo, nunca. */
+  { nome: 'META_APP_SECRET com valor', re: /META_APP_SECRET\s*[:=]\s*['"][^'"]{8,}/ },
+  { nome: 'segredo do app da Meta no config', re: /app_?secret\s*[:=]\s*['"][a-f0-9]{32}['"]/i },
 ];
 
 console.log('\nNenhum segredo nos arquivos que o navegador baixa');
@@ -100,6 +105,8 @@ console.log('\nA varredura sabe achar o que procura');
      'access token do Mercado Pago'],
     ['MP_ACCESS_TOKEN = "APP_USR-alguma-coisa"', 'MP_ACCESS_TOKEN com valor'],
     ['MP_WEBHOOK_SECRET = "abcdef123456"', 'MP_WEBHOOK_SECRET com valor'],
+    ['META_APP_SECRET = "0123456789abcdef"', 'META_APP_SECRET com valor'],
+    ["appSecret: '" + '0123456789abcdef'.repeat(2) + "'", 'segredo do app da Meta no config'],
   ];
   for(const [texto, esperado] of iscas){
     const pegou = PROIBIDOS.filter(p => p.re.test(texto)).map(p => p.nome);
@@ -155,6 +162,7 @@ const EXIGIDAS = {
   'cancelar-cartao':      ['MP_ACCESS_TOKEN','SUPABASE_SERVICE_ROLE_KEY'],
   'webhook-mp':           ['MP_ACCESS_TOKEN','MP_WEBHOOK_SECRET','SUPABASE_SERVICE_ROLE_KEY'],
   'status-whatsapp':      ['META_APP_SECRET','WHATSAPP_VERIFY_TOKEN','SUPABASE_SERVICE_ROLE_KEY'],
+  'conectar-whatsapp':    ['META_APP_SECRET','SUPABASE_SERVICE_ROLE_KEY'],
 };
 
 verdade(`achei as funções de borda no disco (${FUNCOES.length})`,

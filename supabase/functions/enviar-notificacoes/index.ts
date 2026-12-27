@@ -38,6 +38,10 @@
    da checagem das credenciais da Meta, e nunca contam na franquia. */
 import { gerarChaves, enviar as enviarPush } from './webpush.js';
 
+/* O WhatsApp do próprio salão (65_whatsapp_proprio.sql): por qual número sai
+   cada mensagem. Sem salão conectado, tudo sai pelo AgendaPro, como sempre. */
+import { enviarPeloNumeroCerto, mapaDeConexoes } from './remetente.js';
+
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY  = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const WA_TOKEN     = Deno.env.get('WHATSAPP_TOKEN');
@@ -99,7 +103,9 @@ function paraMeta(digitos: string): string {
    O texto de cada modelo está em MODELOS.md, ao lado. A ordem das variáveis
    ali e a de `variaveis_agendamento()` no banco são um contrato — modelo
    aprovado praticamente não se edita. */
-async function mandar(alvo: Alvo) {
+type Remetente = { phoneId: string; token: string; doSalao: boolean };
+
+async function mandar(alvo: Alvo, de: Remetente) {
   const destino = alvo.destino;
 
   /* Sem modelo é linha antiga, criada antes desta mudança. Vai como texto
@@ -129,10 +135,10 @@ async function mandar(alvo: Alvo) {
       };
 
   const r = await fetch(
-    `https://graph.facebook.com/${WA_VERSAO}/${WA_PHONE_ID}/messages`, {
+    `https://graph.facebook.com/${WA_VERSAO}/${de.phoneId}/messages`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${WA_TOKEN}`,
+        Authorization: `Bearer ${de.token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(pedido),
@@ -258,24 +264,44 @@ Deno.serve(async (req) => {
   }
 
   const ate = Date.now() + TETO_MS;
-  let enviadas = 0, falhas = 0, resumos = 0;
+  let enviadas = 0, falhas = 0, resumos = 0, peloSalao = 0;
+  const padrao: Remetente = { phoneId: WA_PHONE_ID as string, token: WA_TOKEN as string, doSalao: false };
 
   try {
     // Primeiro os resumos do dia entram na fila. Idempotente por dia: chamar
     // isto de minuto em minuto cria uma linha só.
     resumos = (await rpc('gerar_resumos', {})) ?? 0;
 
+    /* Os salões que mandam pelo próprio número, uma leitura por volta. Banco
+       sem o 65 (a função não existe) ou qualquer erro aqui: mapa vazio, e tudo
+       sai pelo AgendaPro — exatamente como antes desta mudança. */
+    let conexoes = mapaDeConexoes([]);
+    try { conexoes = mapaDeConexoes(await rpc('whatsapp_remetentes', {})); }
+    catch (_) { /* tudo pelo AgendaPro */ }
+
     while (Date.now() < ate) {
       const lote = await rpc('notificacao_proxima', { p_lote: 1 }) as Alvo[];
       if (!lote || lote.length === 0) break;
       const alvo = lote[0];
 
-      let r;
-      try {
-        r = await mandar(alvo);
-      } catch (e) {
-        r = { ok: false as const, codigo: 'rede',
-              msg: String((e as Error).message).slice(0, 300) };
+      /* Por qual número sai, e o que fazer se o do salão falhar: está no
+         remetente.js, que o teste roda no Node. ⚠ Resumindo: a conexão caída
+         ou o modelo pausado na conta do salão ficam marcados no banco, e a
+         MESMA mensagem sai na hora pelo número do AgendaPro. A cliente não
+         fica sem o aviso por causa da conexão do salão. */
+      // deno-lint-ignore no-explicit-any
+      const { r, de }: { r: any; de: Remetente } = await enviarPeloNumeroCerto(alvo, {
+        conexoes, padrao, mandar, rpc,
+        avisar: (o: string, codigo: string) => console.error('enviar-notificacoes:', o, codigo),
+      });
+
+      /* Saiu pelo número do salão: a linha diz isso ANTES do 'enviado', e é
+         o que a tira da franquia do plano (quem paga é o salão). Se esta
+         gravação falhar, a mensagem só conta na franquia, que é o lado seguro. */
+      if (r.ok && de.doSalao) {
+        peloSalao++;
+        try { await rpc('notificacao_pelo_salao', { p_id: alvo.id, p_remetente: de.phoneId }); }
+        catch (_) { /* conta na franquia */ }
       }
 
       await rpc('notificacao_resultado', {
@@ -292,7 +318,8 @@ Deno.serve(async (req) => {
         /* O código do erro, nunca o destino nem o corpo: o log de função é
            lido por gente de suporte, e o corpo tem nome e horário de cliente.
            O motivo por extenso fica na linha da fila, que o painel mostra. */
-        console.error('enviar-notificacoes: falhou', alvo.tipo, r.codigo);
+        console.error('enviar-notificacoes: falhou', alvo.tipo, r.codigo,
+                      de.doSalao ? 'pelo número do salão' : '');
       }
 
       // Cadência. Sem ela, um lote grande de lembretes sai como rajada — e
@@ -305,9 +332,9 @@ Deno.serve(async (req) => {
        log que ninguém abre. */
     if (resumos || enviadas || falhas) {
       console.log('enviar-notificacoes',
-        JSON.stringify({ resumos, enviadas, falhas }));
+        JSON.stringify({ resumos, enviadas, falhas, peloSalao }));
     }
-    return new Response(JSON.stringify({ resumos, enviadas, falhas }), {
+    return new Response(JSON.stringify({ resumos, enviadas, falhas, peloSalao }), {
       headers: { 'Content-Type': 'application/json; charset=utf-8' } });
   } catch (e) {
     console.error('enviar-notificacoes falhou:',
