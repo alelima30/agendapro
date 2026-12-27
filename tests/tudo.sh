@@ -290,6 +290,11 @@ rodar "o horário do + Agendamento" node "$AQUI/horario-form.test.mjs"
 # mensagem, e o cartão "Conectar meu WhatsApp" no painel.
 rodar "WhatsApp do salão" node "$AQUI/whatsapp-proprio.test.mjs"
 rodar "WhatsApp do salão na tela" node "$AQUI/whatsapp-proprio-tela.test.mjs"
+# O sinal pago por Pix na conta do Mercado Pago do salão (66_pix_sinal): a
+# borda mp-salao com um Mercado Pago de mentira, e o caminho inteiro na tela
+# — conectar no painel, o QR no link, pagou e confirmou.
+rodar "Mercado Pago do salão (borda)" node "$AQUI/mp-salao.test.mjs"
+rodar "sinal pelo Mercado Pago na tela" node "$AQUI/pix-sinal-tela.test.mjs"
 
 echo ""
 if [ "$falhou" -eq 0 ]; then

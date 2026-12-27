@@ -163,6 +163,7 @@ const EXIGIDAS = {
   'webhook-mp':           ['MP_ACCESS_TOKEN','MP_WEBHOOK_SECRET','SUPABASE_SERVICE_ROLE_KEY'],
   'status-whatsapp':      ['META_APP_SECRET','WHATSAPP_VERIFY_TOKEN','SUPABASE_SERVICE_ROLE_KEY'],
   'conectar-whatsapp':    ['META_APP_SECRET','SUPABASE_SERVICE_ROLE_KEY'],
+  'mp-salao':             ['MP_CLIENT_ID','MP_CLIENT_SECRET','MP_PAGADOR_EMAIL','SUPABASE_SERVICE_ROLE_KEY'],
 };
 
 verdade(`achei as funções de borda no disco (${FUNCOES.length})`,

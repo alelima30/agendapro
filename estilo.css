@@ -5198,6 +5198,16 @@ body[data-passo="confirmar"] #btSecundario .ic-svg{ width:18px; height:18px; col
 .sinal-zap{ display:flex; align-items:center; justify-content:center; gap:8px; width:100%;
   margin-top:12px; text-decoration:none }
 .sinal-q{ color:var(--alerta); font-weight:600 }
+/* O Pix automático (66_pix_sinal): o QR gerado na conta do Mercado Pago do
+   salão, o copia-e-cola e o "Já paguei". Só as variáveis do tema — o PNG do
+   QR já vem com o fundo claro que o leitor do banco precisa. */
+.pix-qr{ display:block; width:min(232px, 68vw); height:auto; aspect-ratio:1; margin:14px auto 4px;
+  border-radius:var(--r-lg); border:1px solid var(--borda); image-rendering:pixelated }
+.pix-centro{ text-align:center }
+.pix-codigo{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  word-break:break-all }
+.pix-espera{ text-align:center; padding:18px 0 }
+.pix-ja{ display:flex; align-items:center; justify-content:center; width:100%; margin-top:12px }
 
 /* Os botões do pé no fim: "Ver meus horários" cheio, e "Voltar para a home"
    embaixo, como um link na cor da marca — a saída que não compete com ele. */

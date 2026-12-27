@@ -1515,6 +1515,7 @@ async function abrirSalaoDaNuvem(slug){
   /* Não bloqueia nada e não redesenha: só é lida lá na frente, quando ela
      termina de marcar. Pedir agora é ter a resposta na mão na hora certa. */
   carregarPoliticaDeConfirmacao();
+  carregarPixAutomatico();
   carregarCuponsDoSalao();
   contarVisita(slug);
 }
@@ -4442,15 +4443,25 @@ function desenharPronto(pendente, prof){
         : pendente
         ? '<span class="cf-chip cf-chip-espera"><span data-ico="relogio"></span>Aguardando confirmação do salão</span>'
         : '<span class="cf-chip cf-chip-ok"><span data-ico="ok"></span>Confirmado</span>'}</div>`;
-  document.getElementById('bolhaConfirmacao').innerHTML = sinal
-    ? blocoDoSinal(sinal, diaCompleto(escolha.data) + ' às ' + hm(escolha.inicio))
+  const sobre = diaCompleto(escolha.data) + ' às ' + hm(escolha.inicio);
+  const sinalManual = () => blocoDoSinal(sinal, sobre)
       + `<p class="cf-nota">Assim que ${escapar(salao.nome)} conferir o comprovante, você
-        recebe a confirmação pelo WhatsApp. O horário fica reservado até lá.</p>`
+        recebe a confirmação pelo WhatsApp. O horário fica reservado até lá.</p>`;
+  // O salão com o Mercado Pago conectado: o QR do Pix, e a tela confirma sozinha.
+  const pixAqui = !!(sinal && pixAutomatico && tokensDoSinal.length);
+  pararPix();
+  document.getElementById('bolhaConfirmacao').innerHTML = pixAqui ? ''
+    : sinal ? sinalManual()
     : pendente
     ? `<p class="cf-nota">Você receberá uma mensagem pelo WhatsApp assim que o
         salão confirmar. Até lá, o horário fica reservado para você e não pode
         ser agendado por outra pessoa.</p>`
     : '';
+  if(pixAqui){
+    const tokens = tokensDoSinal.slice();
+    abrirPix(document.getElementById('bolhaConfirmacao'), tokens,
+      { s: sinal, manual: sinalManual, aoPagar: r => pixPagoNoPronto(r, tokens) });
+  }
   if(window.aplicarIcones) aplicarIcones(document.getElementById('p-pronto'));
   historico = [];
   irPara('pronto', true);
@@ -6860,6 +6871,7 @@ async function confirmarNaNuvem(profId, prof){
   aviso.innerHTML = '';
   statusDaMarcacao = null;
   sinalDaMarcacao = null;
+  tokensDoSinal = [];
   /* Só o CÓDIGO sobe, e só no primeiro horário ("eu e mais alguém" são dois
      agendamentos; o cupom é de um). O `agendar()` refaz a conta e recusa o
      que não valer — a prévia desta tela não decide nada. */
@@ -6928,6 +6940,8 @@ async function confirmarNaNuvem(profId, prof){
         if(sn && !sn.pago) sinalDaMarcacao = sinalDaMarcacao
           ? Object.assign({}, sinalDaMarcacao, { valor: Number(sinalDaMarcacao.valor) + Number(sn.valor) })
           : sn;
+        // E o segredo dele: o Pix automático paga os dois sinais num Pix só.
+        if(sn && !sn.pago) tokensDoSinal.push(feito.token);
       }catch(e){ console.info('[AgendaPro] status da marcação:', e.message); }
     }
     return feito;
@@ -7035,7 +7049,8 @@ async function confirmarNaNuvem(profId, prof){
       try{
         const l = await Dados.meusAgendamentos([novoToken]);
         const x = Array.isArray(l) && l[0];
-        if(x){ statusDaMarcacao = x.status; sinalDaMarcacao = x.sinal && !x.sinal.pago ? x.sinal : null; }
+        if(x){ statusDaMarcacao = x.status; sinalDaMarcacao = x.sinal && !x.sinal.pago ? x.sinal : null;
+               tokensDoSinal = sinalDaMarcacao ? [novoToken] : []; }
       }catch(e){ console.info('[AgendaPro] sinal depois de remarcar:', e.message); }
     }
   }
@@ -8148,13 +8163,195 @@ function verSinal(token){
   const a = (((meusDaNuvem || {}).ags) || []).find(x => x.token === token);
   if(!a || !a.sinal) return;
   const { data, min } = noFuso(a.inicio);
-  sinalNaFolha = { s: a.sinal, sobre: dataLonga(data) + ' às ' + hm(min) };
+  const sobre = dataLonga(data) + ' às ' + hm(min);
+  sinalNaFolha = { s: a.sinal, sobre, pix: pixAutomatico };
   abrirFolha('sinal');
+  const alvo = document.getElementById('pixFolha');
+  if(alvo) abrirPix(alvo, [token], { s: a.sinal, manual: () => blocoDoSinal(a.sinal, sobre),
+    aoPagar: r => { alvo.innerHTML = blocoDoPixPago(r); recarregarMeus(); } });
 }
 function folhaSinal(){
   if(!sinalNaFolha) return '';
   return cabecaDaFolha('pix', 'Pagar o sinal', 'Para garantir o seu horário')
-    + blocoDoSinal(sinalNaFolha.s, sinalNaFolha.sobre);
+    + (sinalNaFolha.pix ? '<div id="pixFolha"></div>' : blocoDoSinal(sinalNaFolha.s, sinalNaFolha.sobre));
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   O PIX AUTOMÁTICO (66_pix_sinal.sql, a borda mp-salao)
+
+   O salão que conectou o Mercado Pago recebe o sinal por um Pix gerado NA
+   CONTA DELE: a cliente vê o QR e o copia-e-cola aqui mesmo, paga, e a tela
+   confirma sozinha. Ela pergunta a cada 5 segundos; e o aviso do Mercado
+   Pago confirma no banco mesmo com a tela fechada.
+
+   Qualquer coisa fora do caminho — salão sem Mercado Pago, a borda fora do
+   ar, o Mercado Pago recusando — cai no caminho de sempre: a chave Pix e o
+   comprovante pelo WhatsApp. A cliente nunca fica sem ter como pagar.
+
+   ⚠ QUEM DIZ QUE ESTÁ PAGO É O BANCO. Esta tela só mostra o que a borda
+   respondeu, e a borda só diz "pago" depois de conferir no Mercado Pago.
+   ═══════════════════════════════════════════════════════════════════════════ */
+let pixAutomatico = false;
+let tokensDoSinal = [];
+const PIX = { vez: 0, timer: null, atual: null, desde: 0 };
+// Só o base64 de uma imagem entra no `src`: nada que feche a aspa.
+const QR_VALIDO = /^[A-Za-z0-9+/]+={0,2}$/;
+
+async function carregarPixAutomatico(){
+  if(!NA_NUVEM || !salao || !sinalDoLink()) return;
+  try{
+    const r = await Dados.chamar('pix_automatico', { p_salao: salao.id });
+    pixAutomatico = r === true || (Array.isArray(r) && r[0] === true);
+  }catch(e){
+    // Banco sem o 66_pix_sinal: o caminho de sempre.
+    console.info('[AgendaPro] pix_automatico:', e.message);
+    pixAutomatico = false;
+  }
+}
+
+function pararPix(){ PIX.vez++; clearTimeout(PIX.timer); PIX.timer = null; PIX.atual = null; }
+
+/* Desenha o Pix em `alvo` e cuida dele até pagar, vencer, ou sair da tela.
+   `manual()` é o HTML do caminho de sempre; `aoPagar(r)` redesenha o resto. */
+async function abrirPix(alvo, tokens, op){
+  pararPix();
+  const c = { alvo, tokens, op, vez: PIX.vez };
+  alvo.innerHTML = '<div class="sinal-pagar"><p class="sinal-prazo pix-espera">Gerando o Pix…</p></div>';
+  let r = null;
+  try{ r = await Dados.bordaPublica('mp-salao', { acao: 'criar', tokens }); }
+  catch(e){ console.info('[AgendaPro] Pix automático:', e.message); }
+  if(c.vez !== PIX.vez || !alvo.isConnected) return;
+  pintarPix(c, r);
+}
+
+function pintarPix(c, r){
+  const { alvo, op } = c;
+  if(r && r.pago){
+    pararPix();
+    alvo.innerHTML = blocoDoPixPago(r);
+    if(op.aoPagar) op.aoPagar(r);
+  } else if(r && r.vencido){
+    pararPix();
+    alvo.innerHTML = `<div class="recado"><b>O prazo para pagar o sinal acabou.</b><br>O horário foi
+      liberado. Se ainda quiser, marque de novo.</div>`;
+  } else if(r && r.online && r.copiaCola){
+    alvo.innerHTML = blocoDoPix(r, op.s);
+    PIX.atual = c; PIX.desde = Date.now();
+    vigiarPix(c);
+  } else {
+    // Salão sem Mercado Pago, borda fora do ar, Mercado Pago recusando.
+    pararPix();
+    alvo.innerHTML = op.manual();
+  }
+  if(window.aplicarIcones) aplicarIcones(alvo);
+}
+
+function blocoDoPix(r, s){
+  const valor = real(Number(r.valor) || 0);
+  const qr = r.qr && QR_VALIDO.test(r.qr) ? r.qr : '';
+  return `<div class="sinal-pagar pix-aberto">
+    <div class="sinal-valor"><span>Sinal para garantir o horário</span><b>${valor}</b></div>
+    ${qr ? `<img class="pix-qr" alt="QR code do Pix" src="data:image/png;base64,${qr}">
+      <p class="sinal-prazo pix-centro">Abra o app do seu banco, escolha <b>Pix</b> e leia o QR code.
+        Ou copie o código:</p>`
+      : '<p class="sinal-prazo">Copie o código e cole no app do seu banco, em <b>Pix copia e cola</b>:</p>'}
+    <div class="folha-lista folha-pix"><div class="folha-item">
+      <span class="folha-item-ic" data-ico="pix"></span>
+      <span class="folha-item-txt"><b>Pix copia e cola</b><span class="pix-codigo">${escapar(r.copiaCola)}</span></span>
+      <button type="button" class="folha-item-acao folha-copiar" data-codigo="${escapar(r.copiaCola)}"
+              onclick="copiarPix(this)">Copiar</button>
+    </div></div>
+    ${r.expiraEm ? `<p class="sinal-prazo">Pague até <b>${prazoDoSinal(r.expiraEm)}</b>. Depois disso, o
+      horário volta a ficar livre.</p>` : ''}
+    <p class="sinal-prazo pix-nota">Assim que o Pix cair, esta tela confirma sozinha.</p>
+    <button type="button" class="bp pix-ja" onclick="pixJaPaguei()">Já paguei</button>
+    ${s && s.regra ? `<p class="sinal-regra"><b>Cancelamento:</b> ${escapar(s.regra)}</p>` : ''}
+  </div>`;
+}
+
+function blocoDoPixPago(r){
+  if(r.semHorario){
+    const zap = zapDoNumero(salao.whatsapp || salao.telefone);
+    return `<div class="recado"><b>Recebemos o seu Pix.</b><br>Mas este horário já tinha sido liberado
+      antes do pagamento. Fale com ${escapar(salao.nome)} para marcar outro horário ou combinar a
+      devolução.</div>${zap ? `<a class="bp sinal-zap" target="_blank" rel="noopener"
+      href="https://wa.me/${zap}"><span data-ico="whatsapp"></span>Falar com o salão</a>` : ''}`;
+  }
+  return '<div class="recado ok"><b>Sinal pago!</b> Recebemos o seu Pix.</div>';
+}
+
+// A cada 5 segundos nos primeiros 10 minutos; depois, a cada 15. Só com a
+// tela à vista: com o celular no bolso, ninguém precisa da resposta.
+function vigiarPix(c){
+  clearTimeout(PIX.timer);
+  const passo = Date.now() - PIX.desde < 600000 ? 5000 : 15000;
+  PIX.timer = setTimeout(() => {
+    if(c.vez !== PIX.vez) return;
+    if(!c.alvo.isConnected || !c.alvo.getClientRects().length) return pararPix();
+    if(document.visibilityState !== 'visible') return vigiarPix(c);
+    conferirPix(c, false);
+  }, passo);
+}
+
+async function conferirPix(c, pediu){
+  if(c.vez !== PIX.vez) return;
+  clearTimeout(PIX.timer);
+  let r = null;
+  try{ r = await Dados.bordaPublica('mp-salao', { acao: 'status', tokens: c.tokens }); }
+  catch(e){ console.info('[AgendaPro] Pix, já pagou?', e.message); }
+  if(c.vez !== PIX.vez || !c.alvo.isConnected) return;
+  if(r && (r.pago || r.vencido)) return pintarPix(c, r);
+  if(pediu){
+    const n = c.alvo.querySelector('.pix-nota');
+    if(n) n.innerHTML = '<b>Ainda não recebemos o Pix.</b> Pode levar alguns segundos: esta tela confere sozinha.';
+  }
+  vigiarPix(c);
+}
+
+function pixJaPaguei(){ if(PIX.atual) conferirPix(PIX.atual, true); }
+
+// Voltou do app do banco: pergunta na hora, sem esperar a próxima volta.
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && PIX.atual) conferirPix(PIX.atual, false);
+});
+
+async function copiarPix(bt){
+  const codigo = bt.dataset.codigo || '';
+  if(!codigo) return;
+  try{ await navigator.clipboard.writeText(codigo); bt.textContent = 'Copiado'; }
+  catch(e){ prompt('Copie o código do Pix:', codigo); }
+}
+
+/* Pagou na tela de pronto: o status que vale é o do banco — confirmado
+   sozinho, ou esperando o salão que confirma à mão. */
+async function pixPagoNoPronto(r, tokens){
+  let confirmado = false;
+  try{
+    const l = await Dados.meusAgendamentos(tokens);
+    confirmado = Array.isArray(l) && l.length > 0 && l.every(a => a.status === 'confirmado');
+  }catch(e){ console.info('[AgendaPro] status depois do Pix:', e.message); }
+  meusDaNuvem = null;
+  if(r.semHorario){
+    document.querySelector('#p-pronto h2').textContent = 'Recebemos o seu Pix';
+    document.getElementById('prontoTexto').textContent = 'Mas o horário já tinha sido liberado.';
+  } else {
+    statusDaMarcacao = confirmado ? 'confirmado' : 'pendente';
+    sinalDaMarcacao = null;
+    document.querySelector('#p-pronto h2').textContent = confirmado ? 'Agendamento confirmado!' : 'Sinal pago!';
+    document.getElementById('prontoTexto').textContent = confirmado
+      ? 'Sinal pago. Seu horário está marcado.'
+      : 'Agora é só o salão confirmar o seu horário.';
+    const chip = document.querySelector('#resumoPronto .cf-chip-linha');
+    if(chip) chip.innerHTML = confirmado
+      ? '<span class="cf-chip cf-chip-ok"><span data-ico="ok"></span>Confirmado</span>'
+      : '<span class="cf-chip cf-chip-espera"><span data-ico="relogio"></span>Aguardando confirmação do salão</span>';
+    if(!confirmado){
+      const b = document.getElementById('bolhaConfirmacao');
+      if(b) b.insertAdjacentHTML('beforeend', `<p class="cf-nota">Você receberá uma mensagem pelo
+        WhatsApp assim que o salão confirmar. Até lá, o horário fica reservado para você.</p>`);
+    }
+  }
+  if(window.aplicarIcones) aplicarIcones(document.getElementById('p-pronto'));
 }
 
 async function copiarLinkDoSalao(bt){

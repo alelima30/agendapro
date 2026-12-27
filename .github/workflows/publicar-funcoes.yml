@@ -39,6 +39,7 @@ on:
       - 'supabase/functions/adicional/**'
       - 'supabase/functions/saude/**'
       - 'supabase/functions/conectar-whatsapp/**'
+      - 'supabase/functions/mp-salao/**'
       # O próprio robô: consertar a publicação já publica de novo. Foi o caso do
       # `--yes`, que a ferramenta do Supabase passou a exigir fora do terminal
       # ("Confirmation required ... Nothing was changed") — a função nova
@@ -123,3 +124,15 @@ jobs:
       # não faz nada — publicar antes de a Meta aprovar não liga nada.
       - name: conectar-whatsapp
         run: supabase functions deploy conectar-whatsapp --project-ref "$PROJETO" --yes
+
+      # O Mercado Pago do próprio salão (mp-salao/README.md): o botão
+      # "Conectar Mercado Pago" do painel e o Pix do sinal no link. SEM
+      # verificação de JWT, de propósito: o Mercado Pago volta da autorização e
+      # avisa do pagamento sem token do Supabase, e a cliente do link não tem
+      # login. Quem guarda cada porta está dentro da função e no banco (o token
+      # de sessão do dono conferido no Supabase, o `state` de uso único, o
+      # segredo do horário, e o pagamento conferido no Mercado Pago). Sem os
+      # segredos MP_CLIENT_ID, MP_CLIENT_SECRET e MP_PAGADOR_EMAIL no Supabase,
+      # ela responde 503 e não faz nada — publicar antes não liga nada.
+      - name: mp-salao
+        run: supabase functions deploy mp-salao --project-ref "$PROJETO" --yes --no-verify-jwt

@@ -969,6 +969,36 @@ const Nuvem = {
     return dados;
   },
 
+  /* ── A BORDA DO LINK, SEM LOGIN (o Pix do sinal, 66_pix_sinal) ──────────
+     A cliente que marca pelo link não tem conta: quem prova que o horário é
+     dela é o SEGREDO do horário, que vai no corpo, como em "Meus horários".
+     Por isso aqui vai só o `apikey` — e nunca a chave no `Authorization`,
+     que o Supabase recusa (ver `chaveNoLugarErrado` na bancada).
+
+     O que volta é o que a borda decidiu mostrar: o copia-e-cola e o QR do
+     Pix, ou "pago", ou "vencido". Nenhuma credencial passa por aqui. */
+  async bordaPublica(nome, corpo){
+    if(!LIGADO) throw new Error('Sem servidor configurado.');
+    const base = (window.AGENDAPRO.url || '').replace(/\/+$/, '');
+    let r;
+    try{
+      r = await fetch(base + '/functions/v1/' + nome, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: window.AGENDAPRO.chave },
+        body: JSON.stringify(corpo || {}),
+      });
+    }catch(e){
+      throw new Error('Não consegui falar com o servidor. Tente de novo.');
+    }
+    const dados = await r.json().catch(() => ({}));
+    if(!r.ok){
+      const erro = new Error(dados.erro || dados.message || ('Falhou (' + r.status + ')'));
+      erro.status = r.status;
+      throw erro;
+    }
+    return dados;
+  },
+
   /* ── A vitrine, que abre sem login ────────────────────────────────────
      Antes isto lia a vista `saloes_publicos` filtrando pelo apelido. Lia bem,
      e vazava do lado que ninguém olha: quem tirasse o filtro recebia TODOS os
@@ -1211,6 +1241,10 @@ const Demo = {
   },
   async borda(nome, corpo){
     // Sem servidor não há Mercado Pago. A tela trata isto e explica.
+    throw new Error('Na demonstração não há cobrança de verdade.');
+  },
+  async bordaPublica(nome, corpo){
+    // Sem servidor não há Pix automático: o link mostra a chave Pix.
     throw new Error('Na demonstração não há cobrança de verdade.');
   },
   async salaoPorSlug(slug){

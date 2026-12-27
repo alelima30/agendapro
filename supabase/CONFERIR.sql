@@ -1363,6 +1363,33 @@ with conferencia(ordem, item, veredito, detalhe) as (
                 or to_regprocedure('public.notificacao_pelo_salao(uuid,text)') is null
               then 'cole a parte 2 de novo (65_whatsapp_proprio)' else '' end
   union all
+  /* O sinal pelo Mercado Pago do salão (66): a conta e os Pix fechados para o
+     navegador (a credencial fica só para a borda), e o link sabendo se o
+     salão recebe por Pix automático. */
+  select 84, 'Sinal por Pix no Mercado Pago do salão',
+         case when to_regclass('public.mp_contas') is null
+                or to_regclass('public.sinal_pix') is null
+                or to_regprocedure('public.mp_conta_ver(uuid)') is null
+                or to_regprocedure('public.sinal_pix_abrir(uuid[])') is null
+                or to_regprocedure('public.sinal_pix_confirmar(uuid,text,numeric)') is null
+                or not has_function_privilege('anon', 'public.pix_automatico(uuid)', 'execute')
+                or has_function_privilege('anon', 'public.sinal_pix_abrir(uuid[])', 'execute')
+                or has_function_privilege('authenticated', 'public.sinal_pix_confirmar(uuid,text,numeric)', 'execute')
+                or has_table_privilege('authenticated', 'public.mp_contas', 'select')
+                or has_table_privilege('anon', 'public.sinal_pix', 'select')
+              then 'FALTA' else 'certo' end,
+         case when to_regclass('public.mp_contas') is null
+                or to_regclass('public.sinal_pix') is null
+                or to_regprocedure('public.mp_conta_ver(uuid)') is null
+                or to_regprocedure('public.sinal_pix_abrir(uuid[])') is null
+                or to_regprocedure('public.sinal_pix_confirmar(uuid,text,numeric)') is null
+                or not has_function_privilege('anon', 'public.pix_automatico(uuid)', 'execute')
+                or has_function_privilege('anon', 'public.sinal_pix_abrir(uuid[])', 'execute')
+                or has_function_privilege('authenticated', 'public.sinal_pix_confirmar(uuid,text,numeric)', 'execute')
+                or has_table_privilege('authenticated', 'public.mp_contas', 'select')
+                or has_table_privilege('anon', 'public.sinal_pix', 'select')
+              then 'cole a parte 2 de novo (66_pix_sinal)' else '' end
+  union all
   /* O suporte por chamado (64): o botão Suporte do painel e a lista no admin.
      E a cliente do link fora: só a equipe abre chamado pelo salão. */
   select 82, 'Suporte por chamado',

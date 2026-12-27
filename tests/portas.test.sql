@@ -51,6 +51,12 @@ insert into porta_aberta values
   -- receberá uma mensagem de confirmação" — dizer a frase errada ali é
   -- prometer, em nome do salão, uma coisa que o dono não decidiu.
   ('confirma_automatico',     'a página da cliente precisa saber o que prometer'),
+  -- O mesmo tipo de pergunta, sobre o sinal (66_pix_sinal): o salão recebe
+  -- pelo Mercado Pago dele? É com este sim ou não que a página escolhe entre
+  -- o QR do Pix e a chave Pix de sempre, sem mostrar uma e trocar pela outra.
+  -- Não devolve conta, valor nem credencial — só o que a tela do sinal
+  -- mostraria de todo jeito logo depois de marcar.
+  ('pix_automatico',          'a página da cliente escolhe entre o QR do Pix e a chave Pix'),
   -- O cupom (34_cupons.sql). A cliente digita o código sem conta, como marca
   -- sem conta. Nenhuma das três devolve o id do cupom nem aceita telefone: a
   -- prévia não vira jeito de perguntar "o número tal já usou?", e quem

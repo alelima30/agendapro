@@ -443,6 +443,12 @@ span.ajuda{display:block;margin-top:5px}
 }
 .aviso.ok{background:rgba(16,185,129,.1);color:#059669;border-color:rgba(16,185,129,.25)}
 .aviso.info{background:rgba(37,99,235,.09);color:var(--marca);border-color:rgba(37,99,235,.22)}
+/* O Mercado Pago do salão (66_pix_sinal), dentro do bloco do sinal. Só as
+   variáveis do tema: nenhuma cor nova. */
+.mp-salao{margin-top:16px;padding-top:14px;border-top:1px solid var(--borda)}
+.mp-recebidos{list-style:none;margin:10px 0 0;padding:0;font-size:13px;color:var(--txt2)}
+.mp-recebidos li{padding:7px 0;border-top:1px solid var(--borda)}
+.mp-recebidos li:first-child{border-top:0}
 
 /* ── A CAIXINHA SOLTA: "Ativo", "Vender na página", "Mostrar o preço" ──
    ⚠ Ficou sem estilo nenhum quando a regra de `.serv-op` passou a valer só
@@ -2198,7 +2204,7 @@ function ligarViradaDoDia(){
 
    Sobe a cada correção publicada. É o mesmo número do `sw.js`, e é de
    propósito: se os dois discordassem, o carimbo mentiria. */
-const VERSAO_APP = 'v9.e8c437';
+const VERSAO_APP = 'v9.f6f2e4';
 
 function recarregarDeVerdade(){
   /* Recarregar com F5 pode devolver a mesma página do cache. Isto derruba o
@@ -11284,6 +11290,13 @@ function pintarSalao(){
             <textarea id="cSinalRegra" maxlength="300" rows="2" oninput="guardarCampoSinal()"
               placeholder="Ex.: se você cancelar com até 24 horas de antecedência, devolvemos o sinal."></textarea></div>
           <p class="ajuda" id="explicaSinal"></p>
+          <!-- O MERCADO PAGO DO SALAO (66_pix_sinal.sql): o sinal pago por Pix
+               na conta dele, e o horario confirmado sozinho. So o dono e quem
+               administra veem. (Sem crase: template literal.) -->
+          <div id="cartaoMpSalao" class="mp-salao" hidden>
+            <h3 class="secao" style="font-size:14.5px">Receber o sinal pelo Mercado Pago</h3>
+            <div id="mpSalaoCorpo"></div>
+          </div>
         </div>
       </div>
 
@@ -16929,6 +16942,7 @@ function pintarSinal(){
   document.getElementById('rotSinalValor').textContent =
     sinalTipo === 'pct' ? 'Porcentagem do valor (%)' : 'Valor do sinal (R$)';
   explicarSinal();
+  pintarMpSalao();
 }
 function escolherSinal(v){ sinalTipo = v; pintarSinal(); }
 // O que o dono digita fica no estado na hora: é dele que a tela redesenhada
@@ -16994,6 +17008,198 @@ function sinalParaGravar(){
   }
   return Object.assign({ tipo: sinalTipo, valor: String(c.valor || '').trim() }, comum);
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   O MERCADO PAGO DO SALÃO (66_pix_sinal.sql, a borda mp-salao)
+
+   Dentro do bloco do sinal. Conectado, quem marca pelo link paga o sinal por
+   Pix NA CONTA DO SALÃO, vê o QR na hora, e o horário se confirma sozinho.
+   Sem conectar, continua a chave Pix e o comprovante, como sempre.
+
+   Só o dono e quem administra veem (o banco confere em `mp_conta_ver`); no
+   modo suporte, nada: a conta que recebe o dinheiro é decisão do salão.
+
+   ⚠ O Mercado Pago abre numa ABA NOVA. Na mesma aba, o que o dono mudou e
+   ainda não salvou nesta tela (o próprio sinal, por exemplo) se perderia na
+   ida. A volta cai no painel com `?mp=`, e esta aba relê o estado quando o
+   dono volta para ela.
+   ═══════════════════════════════════════════════════════════════════════════ */
+const MPS = { salao: null, estado: null, carregou: null, ocupado: false, erro: '', aviso: null };
+
+function mpSalaoVisivel(){
+  return NA_NUVEM && ['dono','admin'].includes(meuPapel());
+}
+function quandoMp(ts){
+  const d = new Date(ts), fuso = fusoDoSalaoAtual();
+  if(isNaN(d)) return '';
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: fuso }) + ' às '
+    + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: fuso });
+}
+
+function pintarMpSalao(){
+  const cartao = document.getElementById('cartaoMpSalao');
+  const corpo = document.getElementById('mpSalaoCorpo');
+  if(!cartao || !corpo) return;
+  if(MPS.salao !== salaoAtual){
+    Object.assign(MPS, { salao: salaoAtual, estado: null, carregou: null, erro: '', aviso: null });
+  }
+  cartao.hidden = !mpSalaoVisivel();
+  if(cartao.hidden) return;
+  if(emSuporte()){
+    corpo.innerHTML = `<p class="secao-sub">No modo suporte o Mercado Pago do salão não aparece:
+      só o dono ou quem administra o salão vê e conecta.</p>`;
+    return;
+  }
+  if(MPS.carregou === null){ carregarMpSalao(); }
+
+  const e = MPS.estado;
+  const ocupado = MPS.ocupado ? ' disabled' : '';
+  const erro = MPS.erro ? `<div class="aviso" style="margin:12px 0 0">${escapar(MPS.erro)}</div>` : '';
+  const aviso = MPS.aviso ? `<div class="aviso ${MPS.aviso.tipo}" style="margin:0 0 12px">${escapar(MPS.aviso.texto)}</div>` : '';
+  if(!e){
+    corpo.innerHTML = aviso + `<p class="secao-sub">${MPS.carregou === false
+      ? 'O Mercado Pago ainda não está pronto no servidor.' : 'Carregando…'}</p>` + erro;
+    return;
+  }
+  if(!e.conectado){
+    corpo.innerHTML = aviso + `
+      <p class="secao-sub">Com o Mercado Pago conectado, quem marca pelo link vê o <b>QR do Pix</b>
+        na hora, e o sinal cai direto na conta do salão. Pagou, o horário se confirma sozinho:
+        sem comprovante pelo WhatsApp.</p>
+      <div class="card-acoes" style="margin-top:12px;flex-wrap:wrap">
+        <button type="button" class="btn btn-p" id="btConectarMp" onclick="conectarMpSalao()"${ocupado}>${
+          MPS.ocupado ? 'Abrindo o Mercado Pago…' : 'Conectar Mercado Pago'}</button></div>
+      <p class="secao-sub" style="margin-top:8px">Abre o Mercado Pago numa aba nova: você entra na
+        conta do salão e toca em <b>Autorizar</b>. A conta precisa ter uma chave Pix cadastrada.</p>${erro}`;
+    return;
+  }
+  const manual = ((acharSalao(salaoAtual) || {}).cfg || {}).confirmaAuto === false;
+  // Acabou de conectar: a faixa do estado já diz, sem um segundo aviso verde em cima.
+  const acabou = MPS.aviso && MPS.aviso.tipo === 'ok';
+  const recebidos = (e.recebidos || []).map(r => `<li>${escapar(quandoMp(r.pagoEm))} ·
+      <b>${real(Number(r.valor) || 0)}</b>${r.cliente ? ' · ' + escapar(r.cliente) : ''}${
+      r.inicio ? ' · horário de ' + escapar(quandoMp(r.inicio)) : ''}${r.semHorario
+      ? `<br><span style="color:var(--alerta)">Pago depois que o horário foi desmarcado. Devolva pelo
+         Mercado Pago ou marque outro horário para ela.</span>` : ''}</li>`).join('');
+  corpo.innerHTML = (acabou ? '' : aviso) + `
+    <div class="aviso ok" style="margin-bottom:0"><b>${acabou ? 'Mercado Pago conectado!' : 'Conectado ao Mercado Pago'}</b>${
+      e.conta ? ' (conta final ' + escapar(e.conta) + ')' : ''}. O sinal do link é pago por Pix direto
+      na conta do salão${manual
+        ? '. Como você confirma os horários à mão, o sinal aparece pago e quem confirma continua sendo você.'
+        : ', e o horário se confirma sozinho.'}</div>
+    ${recebidos ? `<p class="secao-sub" style="margin:12px 0 0"><b>Últimos sinais recebidos</b></p>
+      <ul class="mp-recebidos">${recebidos}</ul>` : ''}
+    <div class="card-acoes" style="margin-top:12px;flex-wrap:wrap">
+      <button type="button" class="btn" onclick="desconectarMpSalao()"${ocupado}>Desconectar</button></div>${erro}`;
+}
+
+async function carregarMpSalao(){
+  if(!mpSalaoVisivel() || emSuporte()) return;
+  const alvo = salaoAtual;
+  MPS.carregou = undefined;   // "pedindo": não pede duas vezes
+  let estado = null, carregou = true;
+  try{
+    const r = await Dados.chamar('mp_conta_ver', { p_salao: alvo });
+    estado = (Array.isArray(r) ? r[0] : r) || { conectado: false };
+  }catch(e){
+    // Banco sem o 66_pix_sinal.sql.
+    carregou = false;
+  }
+  if(alvo !== salaoAtual) return;
+  MPS.estado = estado; MPS.carregou = carregou;
+  // "Abriu numa aba nova… volte aqui": voltou, e já está conectado.
+  if(estado && estado.conectado && MPS.aviso && MPS.aviso.aba) MPS.aviso = null;
+  pintarMpSalao();
+}
+
+async function conectarMpSalao(){
+  if(emSuporte()) return avisoDoSuporte('conectar o Mercado Pago do salão');
+  /* A aba nova abre AGORA, no próprio toque: depois do `await` o navegador
+     trataria como pop-up e bloquearia. Ela recebe o endereço quando a borda
+     responder. */
+  let aba = null;
+  try{ aba = window.open('', '_blank'); }catch(e){ aba = null; }
+  MPS.ocupado = true; MPS.erro = ''; MPS.aviso = null;
+  pintarMpSalao();
+  try{
+    const r = await Dados.borda('mp-salao', { acao: 'conectar', salaoId: salaoAtual });
+    if(!r || !r.url) throw new Error((r && r.erro) || 'Não consegui abrir o Mercado Pago.');
+    if(aba && !aba.closed){
+      aba.location.href = r.url;
+      MPS.aviso = { tipo: 'info', aba: true,
+                    texto: 'O Mercado Pago abriu numa aba nova. Depois de autorizar, volte aqui.' };
+    } else {
+      location.href = r.url;   // sem aba nova (bloqueada): vai nesta mesma
+      return;
+    }
+  }catch(e){
+    if(aba && !aba.closed) aba.close();
+    MPS.erro = e.message || 'Não consegui abrir o Mercado Pago.';
+  }
+  MPS.ocupado = false;
+  pintarMpSalao();
+}
+
+async function desconectarMpSalao(){
+  if(emSuporte()) return avisoDoSuporte('desconectar o Mercado Pago do salão');
+  if(!confirm('Desconectar o Mercado Pago?\n\nO sinal volta a ser pago pela chave Pix, com o '
+            + 'comprovante pelo WhatsApp, e você confirma à mão.')) return;
+  MPS.ocupado = true; MPS.erro = ''; MPS.aviso = null;
+  pintarMpSalao();
+  try{
+    await Dados.chamar('mp_desconectar', { p_salao: salaoAtual });
+    MPS.estado = Object.assign({}, MPS.estado, { conectado: false, conta: null });
+    MPS.aviso = { tipo: 'info', texto: 'Desconectado. O sinal voltou para a chave Pix.' };
+  }catch(e){
+    MPS.erro = e.message || 'Não consegui desconectar agora.';
+  }
+  MPS.ocupado = false;
+  pintarMpSalao();
+}
+
+/* A volta do Mercado Pago: `app.html?mp=conectado&salao=…`. Lida ANTES de
+   carregar o banco (o salão certo, se a pessoa tem mais de um) e mostrada
+   DEPOIS de o painel montar: Meu negócio → Dados, no cartão. */
+let voltaDoMp = null;
+function lerVoltaDoMercadoPago(){
+  try{
+    const q = new URLSearchParams(location.search);
+    const r = q.get('mp');
+    if(!r) return;
+    voltaDoMp = r;
+    const s = q.get('salao');
+    if(ehUuid(s)) salaoAtual = s;
+    q.delete('mp'); q.delete('salao');
+    const resto = q.toString();
+    history.replaceState(null, '', location.pathname + (resto ? '?' + resto : '') + location.hash);
+  }catch(e){}
+}
+function mostrarVoltaDoMercadoPago(){
+  if(!voltaDoMp || !mpSalaoVisivel()) return;
+  const textos = {
+    conectado: ['ok', 'Mercado Pago conectado! A partir de agora o sinal do link é pago por Pix direto na conta do salão.'],
+    cancelado: ['info', 'A conexão com o Mercado Pago foi cancelada. Nada mudou.'],
+    expirou:   ['', 'A conexão demorou demais e expirou. Toque em Conectar Mercado Pago de novo.'],
+  };
+  const [tipo, texto] = textos[voltaDoMp] || ['', 'O Mercado Pago não confirmou a conexão. Tente de novo.'];
+  voltaDoMp = null;
+  MPS.salao = salaoAtual; MPS.estado = null; MPS.carregou = null;
+  MPS.aviso = { tipo, texto };
+  irPara('salao');
+  trocarAbaSalao('dados');
+  pintarMpSalao();
+  const c = document.getElementById('cartaoMpSalao');
+  if(c && c.scrollIntoView) setTimeout(() => c.scrollIntoView({ block: 'center' }), 50);
+}
+// O dono voltou para esta aba depois de autorizar na outra: relê o estado.
+// Só depois do Conectar: sem ele, voltar para a aba não pergunta nada.
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && MPS.aviso && MPS.aviso.aba
+     && MPS.estado && !MPS.estado.conectado){
+    MPS.carregou = null; pintarMpSalao();
+  }
+});
+
 function alternarPagamento(k){
   pagEscolhidas = pagEscolhidas.includes(k)
     ? pagEscolhidas.filter(x => x !== k) : pagEscolhidas.concat(k);
@@ -23789,6 +23995,8 @@ function mostrarQuemEstaLogado(){
     try{
     // Antes da primeira leitura: no suporte, ela já desce só o salão aberto.
     await entrarNoSuporte();
+    // A volta do Mercado Pago (66): o salão que acabou de conectar.
+    if(!emSuporte()) lerVoltaDoMercadoPago();
     bd = await carregarTudo();
     // Só o modo nuvem desiste quando não vem nada: ali o null significa
     // "o banco não respondeu". No modo demonstração, null é o esperado na
@@ -23883,6 +24091,7 @@ function mostrarQuemEstaLogado(){
       if(!salaoAtual || !acharSalao(salaoAtual)) salaoAtual = bd.saloes[0].id;
     }
     iniciar();
+    mostrarVoltaDoMercadoPago();
     // Comanda desligada na plataforma: o salão passa a "Só a agenda" no banco.
     // No suporte, não: abrir o painel de um cliente não grava nada nele.
     if(!emSuporte()) gravarSoAgendaSeDesligada();
