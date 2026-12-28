@@ -31,7 +31,9 @@
    meio e leva a fila junto.
 
    Cada chamada faz duas coisas: põe os resumos do dia na fila (para os
-   salões cuja hora chegou) e despacha o que está vencendo.
+   salões cuja hora chegou) e despacha o que está vencendo. Com folga no
+   relógio, faz uma terceira: confere na Meta os modelos de UM salão que
+   manda pelo próprio número (o conferir.js).
    =========================================================================== */
 
 /* Os avisos no celular (59_push.sql). Não dependem do WhatsApp: rodam antes
@@ -42,6 +44,11 @@ import { gerarChaves, enviar as enviarPush } from './webpush.js';
    cada mensagem. Sem salão conectado, tudo sai pelo AgendaPro, como sempre. */
 import { enviarPeloNumeroCerto, mapaDeConexoes } from './remetente.js';
 
+/* E as aprovações da Meta na conta do salão (67_whatsapp_conferir.sql):
+   uma conexão por volta, quando é a hora dela, sem ninguém abrir o painel. */
+import { conferirUmSalao } from './conferir.js';
+import { criarMeta } from '../conectar-whatsapp/meta.js';
+
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY  = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const WA_TOKEN     = Deno.env.get('WHATSAPP_TOKEN');
@@ -51,6 +58,9 @@ const WA_VERSAO    = Deno.env.get('WHATSAPP_API_VERSAO') ?? 'v21.0';
 // ("template does not exist"), que não diz que o problema é o idioma.
 const WA_IDIOMA    = Deno.env.get('WHATSAPP_IDIOMA') ?? 'pt_BR';
 const SEGREDO      = Deno.env.get('CRON_SEGREDO');
+// A versão da conversa com a Meta na conferência dos modelos: a mesma da
+// borda conectar-whatsapp, que é onde a conferência nasceu.
+const META_VERSAO  = Deno.env.get('WHATSAPP_API_VERSAO') || 'v24.0';
 
 // Teto de tempo por chamada, abaixo do limite da plataforma: parar sozinho
 // antes de ser derrubado deixa a fila num estado que a próxima volta entende.
@@ -325,6 +335,24 @@ Deno.serve(async (req) => {
       // Cadência. Sem ela, um lote grande de lembretes sai como rajada — e
       // rajada é o padrão que a Meta lê como robô.
       await new Promise((s) => setTimeout(s, ENTRE_MS));
+    }
+
+    /* ── AS APROVAÇÕES DA META, DEPOIS DA FILA ─────────────────────────────
+       Só com folga no relógio: a fila vem antes, e a volta do lote grande da
+       manhã não perde tempo com isso. Uma conexão por volta, quando é a hora
+       dela (o banco decide e já marca, para a próxima volta não repetir).
+       Erro aqui não derruba a volta: as mensagens já saíram. */
+    let conferiu: Record<string, unknown> | null = null;
+    if (Date.now() < ate - 6_000) {
+      try {
+        conferiu = await conferirUmSalao({ rpc, meta: criarMeta({ versao: META_VERSAO }) });
+      } catch (e) {
+        console.error('enviar-notificacoes: a conferência dos modelos falhou:',
+          String((e as Error).message).slice(0, 300));
+      }
+      /* O salão (o id, não o nome) e as contagens. Nunca a chave: o
+         conferirUmSalao não a devolve. */
+      if (conferiu) console.log('enviar-notificacoes: conferiu os modelos', JSON.stringify(conferiu));
     }
 
     /* A volta que não fez nada não vira linha: são 1.440 chamadas por dia, e

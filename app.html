@@ -2204,7 +2204,7 @@ function ligarViradaDoDia(){
 
    Sobe a cada correção publicada. É o mesmo número do `sw.js`, e é de
    propósito: se os dois discordassem, o carimbo mentiria. */
-const VERSAO_APP = 'v9.f6f2e4';
+const VERSAO_APP = 'v9.43feff';
 
 function recarregarDeVerdade(){
   /* Recarregar com F5 pode devolver a mesma página do cache. Isto derruba o
@@ -12480,10 +12480,32 @@ function pintarAvisoTelEquipe(){
    fila deste salão: houve mensagem enviada, entregue ou lida, está saindo.
    Sem nenhuma ainda, o aviso não afirma nem uma coisa nem outra — explica o
    que cada estado quer dizer, que é a verdade nos dois casos. */
+/* `saindo` vem do histórico (alguma mensagem já saiu). Sem ele — os ajustes
+   da aba repintam o aviso a cada toque — vale o último que o histórico deu
+   para ESTE salão: antes, ligar um lembrete fazia o aviso voltar para
+   "nenhuma mensagem saiu ainda" com o histórico cheio de enviadas.
+
+   E por qual número: com o WhatsApp do próprio salão ativo (65), o que vai
+   para a cliente sai pelo número do salão, e o aviso para a equipe continua
+   pelo do AgendaPro. O aviso dizia "pelo número do AgendaPro" para todos, e
+   o dono que tinha acabado de ligar o número dele leu que nada mudou. */
+let avisoWhatsUltimo = { salao: null, saindo: false };
 function pintarAvisoWhats(saindo){
   const alvo = document.getElementById('avisoWhats');
   if(!alvo) return;
-  alvo.innerHTML = saindo
+  if(saindo === undefined){
+    saindo = avisoWhatsUltimo.salao === salaoAtual && avisoWhatsUltimo.saindo;
+  }else{
+    avisoWhatsUltimo = { salao: salaoAtual, saindo: !!saindo };
+  }
+  const peloSalao = WS.salao === salaoAtual && !!WS.estado
+    && WS.estado.conectado && WS.estado.estado === 'ativo';
+  alvo.innerHTML = saindo && peloSalao
+    ? `<div class="aviso ok" style="margin-bottom:0">
+        <b>O WhatsApp do salão está ligado.</b> As mensagens para a cliente
+        estão saindo pelo número do salão, e os avisos para a equipe, pelo
+        número do AgendaPro — o estado de cada uma aparece aqui embaixo.</div>`
+    : saindo
     ? `<div class="aviso ok" style="margin-bottom:0">
         <b>O WhatsApp está ligado.</b> As mensagens desta agenda já estão
         saindo pelo número do AgendaPro — o estado de cada uma aparece aqui
@@ -12682,6 +12704,7 @@ async function carregarWhatsSalao(){
   if(alvo !== salaoAtual) return;
   WS.estado = estado; WS.carregou = carregou;
   pintarWhatsSalao();
+  pintarAvisoWhats();   // o aviso de cima diz por qual número está saindo
   if(WS.estado && WS.estado.conectado && WS.estado.estado === 'aguardando'){
     await verificarWhatsSalao(true);
     acompanharWhatsSalao(0);
@@ -12929,6 +12952,9 @@ async function pintarHistoricoNotif(){
       + 'A primeira mensagem nasce no próximo horário marcado.</div>';
     return;
   }
+  // O salão manda (ou já mandou) pelo próprio número: cada enviada diz por qual.
+  const comNumeroDoSalao = linhas.some(n => n.remetente)
+    || (WS.salao === salaoAtual && !!WS.estado && !!WS.estado.conectado);
   alvo.innerHTML = `<table class="tabela"><thead><tr>
       <th>Quem</th><th>Tipo</th><th>Quando sai</th><th>Estado</th>
     </tr></thead><tbody>${linhas.map(n => {
@@ -12936,7 +12962,13 @@ async function pintarHistoricoNotif(){
       /* "Pendente" sozinho assustava: o lembrete marcado para amanhã ficava
          pendente até amanhã, e o dono lia "travou". O porquê vai embaixo —
          esperando a hora dela, ou já na fila para sair. */
-      const nota = n.motivo || (n.status !== 'pendente' ? ''
+      /* Por qual número saiu, quando o salão manda pelo próprio número
+         (`remetente` preenchido é o número do salão; vazio, o do AgendaPro).
+         Salão sem a conexão não ganha a nota: seria a mesma em toda linha. */
+      const porOnde = !['enviado', 'entregue', 'lido'].includes(n.status) ? ''
+        : n.remetente ? 'pelo número do salão'
+        : comNumeroDoSalao ? 'pelo número do AgendaPro' : '';
+      const nota = n.motivo || porOnde || (n.status !== 'pendente' ? ''
         : n.quando && new Date(n.quando) > new Date() ? 'espera a hora marcada'
         : 'na fila para sair');
       return `<tr>

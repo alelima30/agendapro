@@ -11666,6 +11666,65 @@ grant execute on function public.sinal_pix_ler(uuid)      to service_role;
 grant execute on function public.sinal_pix_anotar(uuid, text, text, text) to service_role;
 grant execute on function public.sinal_pix_confirmar(uuid, text, numeric) to service_role;
 
+alter table public.whatsapp_conexoes
+  add column if not exists conferido_em timestamptz;
+alter table public.whatsapp_conexoes
+  add column if not exists pendentes smallint;
+create or replace function public.whatsapp_para_conferir(p_limite int default 1)
+returns table (salao_id uuid, waba_id text, token text, restaurante boolean)
+language plpgsql security definer set search_path = public as $$
+begin
+  return query
+  with vez as (
+    select c.salao_id
+      from public.whatsapp_conexoes c
+     where (c.conectado_em is null or c.conectado_em < now() - interval '5 minutes')
+       and ((c.estado = 'aguardando'
+             and (c.conferido_em is null or c.conferido_em < now() - interval '10 minutes'))
+         or (c.estado = 'ativo'
+             and (c.conferido_em is null
+                  or c.conferido_em < now() - case when coalesce(c.pendentes, 1) > 0
+                                                   then interval '15 minutes'
+                                                   else interval '6 hours' end)))
+     order by c.conferido_em nulls first, c.conectado_em
+     limit greatest(1, least(coalesce(p_limite, 1), 5))
+     for update of c skip locked
+  )
+  update public.whatsapp_conexoes c
+     set conferido_em = now()
+    from vez
+   where c.salao_id = vez.salao_id
+  returning c.salao_id, c.waba_id, c.token,
+            exists (select 1 from public.saloes s
+                     where s.id = c.salao_id and s.tipo = 'restaurante');
+end $$;
+create or replace function public.whatsapp_conferencia_gravar(
+  p_salao uuid, p_waba text, p_modelos text[], p_pendentes int default null,
+  p_erro_codigo text default null, p_erro text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.whatsapp_conexoes
+                  where salao_id = p_salao and waba_id = p_waba
+                    and estado in ('aguardando', 'ativo')) then
+    return public.whatsapp_proprio_estado(p_salao);
+  end if;
+  perform public.whatsapp_modelos_gravar(p_salao, p_modelos, p_erro_codigo, p_erro);
+  update public.whatsapp_conexoes
+     set pendentes = case when nullif(btrim(coalesce(p_erro, '')), '') is null
+                          then greatest(0, least(coalesce(p_pendentes, 0), 100))
+                          else pendentes end
+   where salao_id = p_salao;
+  return public.whatsapp_proprio_estado(p_salao);
+end $$;
+revoke all on function public.whatsapp_para_conferir(int) from public, anon, authenticated;
+revoke all on function public.whatsapp_conferencia_gravar(uuid, text, text[], int, text, text)
+  from public, anon, authenticated;
+grant execute on function public.whatsapp_para_conferir(int) to service_role;
+grant execute on function public.whatsapp_conferencia_gravar(uuid, text, text[], int, text, text)
+  to service_role;
+comment on function public.whatsapp_para_conferir(int) is
+  'As conexões do WhatsApp do salão na hora de conferir os modelos na Meta, com a chave. Só service_role (o worker).';
+
 alter table public.agendamentos
   add column if not exists gerenciar_token uuid not null default gen_random_uuid();
 alter table public.lista_espera

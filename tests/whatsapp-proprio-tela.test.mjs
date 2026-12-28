@@ -18,7 +18,9 @@
      8. desconectar; número novo (fora do celular) é avisado como tal;
      9. janela fechada no meio, e erro da Meta;
     10. a recepção não vê; o modo suporte explica em vez de "não está pronto";
-    11. o config.js de verdade: só o que é público, e o salão de teste.
+    11. o config.js de verdade: só o que é público, e o salão de teste;
+    12. o aviso "Mensagens da agenda" e o histórico dizem por qual número
+        saiu (o do salão para a cliente, o do AgendaPro para a equipe).
    ═══════════════════════════════════════════════════════════════════════════ */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -409,6 +411,61 @@ secao('11. O config.js de verdade');
   diz(/^v2[4-9]\.0$/.test(c.versao || ''), 'a versão do SDK não é mais a v21.0', c.versao);
   diz(Object.keys(c).every(k => ['appId', 'configId', 'liberado', 'saloesTeste', 'recurso', 'versao'].includes(k)),
     'e nada além disso (segredo nenhum)', Object.keys(c).join(', '));
+}
+
+/* ═════════════════════════════════════════════════════════════════════════ */
+secao('12. Por qual número saiu, no aviso e no histórico');
+/* ═════════════════════════════════════════════════════════════════════════ */
+{
+  /* Um salão de teste antes de conectar o número: o que saiu, saiu pelo
+     AgendaPro, e o histórico não ganha nota nenhuma (seria igual em todas). */
+  sql(`delete from whatsapp_conexoes where salao_id = '${SALAO}'`);
+  const notif = (id, tipo, status, remetente) => sql(`insert into notificacoes
+      (salao_id, tipo, destino, quando, corpo, chave, status, enviado_em, remetente)
+    values ('${SALAO}', '${tipo}', '11999990000', now(), 'x', 'tela12:${marca}:${id}', '${status}',
+            ${status === 'pendente' ? 'null' : 'now()'}, ${remetente ? `'${remetente}'` : 'null'})`);
+  notif(1, 'novo', 'enviado', null);
+  const p = await abrir(ana);
+  await irParaNotificacoes(p);
+  const aviso = () => p.evaluate(() => (document.getElementById('avisoWhats') || {}).innerText || '');
+  const historico = () => p.evaluate(() => (document.getElementById('historicoNotif') || {}).innerText || '');
+  let a = await aviso(), h = await historico();
+  diz(/saindo pelo número do AgendaPro/.test(a) && !/número do salão/.test(a),
+    'sem o número do salão: o aviso diz que sai pelo número do AgendaPro', a.slice(0, 160));
+  diz(!/pelo número do AgendaPro/.test(h), 'e o histórico não repete isso em cada linha', h.slice(0, 200));
+
+  /* Ligar um ajuste repinta o aviso. Antes, ele voltava para "nenhuma
+     mensagem saiu ainda" com a lista cheia de enviadas. */
+  await p.evaluate(() => { const c = document.getElementById('nLembrete'); c.click(); c.click(); });
+  await p.waitForTimeout(300);
+  a = await aviso();
+  diz(/O WhatsApp está ligado/.test(a) && !/Nenhuma mensagem/.test(a),
+    'tocar num ajuste não faz o aviso dizer que nada saiu', a.slice(0, 160));
+  juntarErros(p); await fechar(p);
+
+  // Conectou, a Meta aprovou: a confirmação sai pelo salão, o aviso da equipe pelo AgendaPro.
+  sql(`select public.whatsapp_conexao_gravar('${SALAO}', '${ana.usuarioId}', 'W1', 'P12-${marca}',
+    '+55 11 91234-5678', 'Salão Zap', '${CHAVE}', null)`);
+  sql(`select public.whatsapp_modelos_gravar('${SALAO}', '{agendapro_confirmacao,agendapro_lembrete}')`);
+  notif(2, 'confirmacao', 'lido', 'P12-' + marca);
+  notif(3, 'lembrete', 'pendente', null);
+  const q = await abrir(ana);
+  await irParaNotificacoes(q);
+  a = await q.evaluate(() => (document.getElementById('avisoWhats') || {}).innerText || '');
+  h = await q.evaluate(() => (document.getElementById('historicoNotif') || {}).innerText || '');
+  diz(/O WhatsApp do salão está ligado/.test(a) && /para a cliente\s+estão saindo pelo número do salão/.test(a),
+    'com o número do salão ativo: o aviso diz que o da cliente sai pelo número do salão', a.slice(0, 200));
+  diz(/avisos para a equipe, pelo\s+número do AgendaPro/.test(a), 'e que o da equipe continua pelo AgendaPro');
+  const blocos = await q.evaluate(() => [...document.querySelectorAll('#historicoNotif tbody tr')].map(t => t.innerText.replace(/\s+/g, ' ')));
+  diz(blocos.some(b => /Confirmação/.test(b) && /pelo número do salão/.test(b)),
+    'no histórico, a confirmação lida diz "pelo número do salão"', blocos.join(' | ').slice(0, 300));
+  diz(blocos.some(b => /horário novo/i.test(b) && /pelo número do AgendaPro/.test(b)),
+    'e o aviso de horário novo, "pelo número do AgendaPro"');
+  diz(blocos.some(b => /Lembrete/.test(b) && !/pelo número/.test(b)),
+    'a pendente não diz número nenhum (ainda não saiu)');
+  diz(!(await q.content()).includes(CHAVE), 'e a chave continua longe da página');
+  juntarErros(q); await fechar(q);
+  sql(`delete from notificacoes where chave like 'tela12:${marca}:%'`);
 }
 
 diz(todosOsErros.length === 0, 'nenhum erro de JavaScript em nenhuma tela', todosOsErros.join(' | '));

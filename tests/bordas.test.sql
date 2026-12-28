@@ -76,7 +76,9 @@ insert into borda_precisa values
   ('public.whatsapp_remetentes()',                                  'enviar-notificacoes'),
   ('public.whatsapp_modelo_fora(uuid,text)',                        'enviar-notificacoes'),
   ('public.whatsapp_conexao_erro(uuid,text,text)',                  'enviar-notificacoes'),
-  ('public.notificacao_pelo_salao(uuid,text)',                      'enviar-notificacoes');
+  ('public.notificacao_pelo_salao(uuid,text)',                      'enviar-notificacoes'),
+  ('public.whatsapp_para_conferir(int)',                            'enviar-notificacoes'),
+  ('public.whatsapp_conferencia_gravar(uuid,text,text[],int,text,text)', 'enviar-notificacoes');
 
 do $$
 declare r record; faltando text := '';

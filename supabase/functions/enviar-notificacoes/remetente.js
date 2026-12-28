@@ -68,6 +68,12 @@ export async function enviarPeloNumeroCerto(alvo, { conexoes, padrao, mandar, rp
   const diz = oQueOErroDiz(r.codigo);
   if (diz === 'nada') return { r, de };
 
+  /* No log, o código que a Meta deu pelo número do salão. Sem esta linha ele
+     sumia: a mensagem sai em seguida pelo AgendaPro, a fila grava 'enviado',
+     e ninguém fica sabendo POR QUE não saiu pelo salão. Só o código e o tipo
+     do problema: nunca o telefone, o texto ou a chave. */
+  avisar('o número do salão recusou (' + diz + '), vai pelo AgendaPro', r.codigo);
+
   try {
     if (diz === 'modelo') {
       await rpc('whatsapp_modelo_fora', { p_salao: alvo.salao_id, p_modelo: alvo.modelo });

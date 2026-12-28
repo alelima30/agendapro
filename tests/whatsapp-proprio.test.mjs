@@ -16,7 +16,10 @@
         com o texto igual, de página em página;
      6. por qual número sai cada mensagem, e o que acontece quando o do salão
         falha: a mesma mensagem sai na hora pelo AgendaPro;
-     7. a chave do salão nunca vai na resposta nem no log da borda.
+     7. a chave do salão nunca vai na resposta nem no log da borda;
+     8. o servidor confere sozinho as aprovações da Meta (o conferir.js do
+        worker, 67_whatsapp_conferir.sql): a mesma conferência do painel, e o
+        que a Meta disser vai para o banco como o painel grava.
    ═══════════════════════════════════════════════════════════════════════════ */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,6 +30,7 @@ import { MODELOS_DO_SALAO, MODELOS_DA_EQUIPE, modelosPara, pedidoDeCriacao, IDIO
   from '../supabase/functions/conectar-whatsapp/modelos.js';
 import { remetentePara, oQueOErroDiz, mapaDeConexoes, enviarPeloNumeroCerto,
          CONEXAO_CAIU as CAIU_WORKER } from '../supabase/functions/enviar-notificacoes/remetente.js';
+import { conferirUmSalao } from '../supabase/functions/enviar-notificacoes/conferir.js';
 
 const RAIZ = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const ler = f => fs.readFileSync(path.join(RAIZ, f), 'utf8');
@@ -389,6 +393,8 @@ const OK_AGENDAPRO = { ok: true, wamId: 'wamid.AGENDAPRO' };
     [r.ok, r.wamId, de.doSalao, caiu, w.envios], [true, 'wamid.AGENDAPRO', false, 'modelo', ['NUM-SALAO', 'NUM-AGENDAPRO']]);
   igual('e o banco tira aquele modelo da lista do salão',
     w.rpcs, [['whatsapp_modelo_fora', { p_salao: SALAO, p_modelo: 'agendapro_lembrete' }]]);
+  igual('e o log guarda o código que a Meta deu pelo número do salão (antes sumia)',
+    w.avisos, ['o número do salão recusou (modelo), vai pelo AgendaPro 132015']);
   igual('nesta volta, o próximo lembrete já vai direto pelo AgendaPro',
     remetentePara(ALVO, c, PADRAO).doSalao, false);
   igual('e a confirmação continua pelo salão', remetentePara({ ...ALVO, modelo: 'agendapro_confirmacao' }, c, PADRAO).doSalao, true);
@@ -401,6 +407,8 @@ const OK_AGENDAPRO = { ok: true, wamId: 'wamid.AGENDAPRO' };
   igual('e o banco marca a conexão com o código e o motivo',
     w.rpcs, [['whatsapp_conexao_erro', { p_salao: SALAO, p_codigo: '131042', p_msg: 'Business eligibility payment issue' }]]);
   igual('nesta volta, nada mais sai pelo salão', c.has(SALAO), false);
+  verdade('o log guarda o código da conexão caída, sem chave nem telefone',
+    w.avisos.length === 1 && /131042/.test(w.avisos[0]) && !/CHAVE|5511|NUM-/.test(w.avisos[0]));
 }
 {
   const c = novoMapa();
@@ -421,7 +429,7 @@ const OK_AGENDAPRO = { ok: true, wamId: 'wamid.AGENDAPRO' };
   const w = worker({ 'NUM-SALAO': { ok: false, codigo: '190', msg: 'token expired' }, 'NUM-AGENDAPRO': OK_AGENDAPRO, rpcFalha: true });
   const { r } = await enviarPeloNumeroCerto(ALVO, { conexoes: c, padrao: PADRAO, ...w });
   igual('o banco não respondeu ao marcar: a mensagem sai pelo AgendaPro mesmo assim, e o log avisa',
-    [r.wamId, w.avisos.length, c.has(SALAO)], ['wamid.AGENDAPRO', 1, false]);
+    [r.wamId, w.avisos.filter(a => /não marquei/.test(a)).length, c.has(SALAO)], ['wamid.AGENDAPRO', 1, false]);
   verdade('o aviso do log não leva chave nem telefone', !/CHAVE|5511/.test(w.avisos.join(' ')));
 }
 {
@@ -453,6 +461,120 @@ secao('7. A chave do salão nunca sai do servidor');
   const bloco = (cfg.match(/window\.AGENDAPRO\.whatsappDoSalao = \{([\s\S]*?)\};/) || [])[1] || '';
   verdade('no config.js, só o que é público: o ID do app e o da configuração',
     /appId:\s*'\d+'/.test(bloco) && /configId:\s*'\d+'/.test(bloco) && !/secret|segredo|token|chave/i.test(bloco.replace(/\/\/.*$/gm, '')));
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════ */
+secao('8. O servidor confere sozinho as aprovações da Meta');
+/* ═══════════════════════════════════════════════════════════════════════════ */
+/* O banco de mentira: `whatsapp_para_conferir` devolve a fila do teste, e as
+   gravações ficam guardadas para o teste conferir o que foi gravado. */
+function bancoDeMentira(fila, { semO67 = false } = {}) {
+  const chamadas = [];
+  const rpc = async (nome, args) => {
+    chamadas.push([nome, args]);
+    if (nome === 'whatsapp_para_conferir') {
+      if (semO67) throw new Error('whatsapp_para_conferir: 404 {"code":"PGRST202"}');
+      return fila;
+    }
+    return { conectado: true };
+  };
+  return { rpc, chamadas, gravou: () => chamadas.filter(c => c[0] === 'whatsapp_conferencia_gravar').map(c => c[1]) };
+}
+const NA_HORA = [{ salao_id: SALAO, waba_id: 'W1', token: 'CHAVE-DO-SALAO', restaurante: false }];
+const aprovadosNaMeta = (lista, mudar = () => ({})) => [200, { data: lista.map(m => ({
+  name: m.nome, language: 'pt_BR', status: 'APPROVED', category: 'UTILITY',
+  components: [{ type: 'BODY', text: m.texto }], ...mudar(m) })) }];
+const DA_AGENDA = modelosPara({ restaurante: false });
+{
+  const B = bancoDeMentira([]);
+  const M = metaDeMentira({});
+  const r = await conferirUmSalao({ rpc: B.rpc, meta: M.meta });
+  igual('ninguém na hora: nada é perguntado à Meta', [r, M.chamadas.length, B.gravou().length], [null, 0, 0]);
+}
+{
+  const B = bancoDeMentira(null, { semO67: true });
+  const M = metaDeMentira({});
+  const r = await conferirUmSalao({ rpc: B.rpc, meta: M.meta });
+  igual('banco sem o 67: o worker segue como antes, sem explodir', [r, M.chamadas.length], [null, 0]);
+}
+{
+  const B = bancoDeMentira(NA_HORA);
+  const M = metaDeMentira({ 'GET /W1/message_templates': aprovadosNaMeta(DA_AGENDA) });
+  const r = await conferirUmSalao({ rpc: B.rpc, meta: M.meta });
+  igual('a Meta aprovou as 11: o banco grava as 11, sem nenhuma em análise',
+    B.gravou(), [{ p_salao: SALAO, p_waba: 'W1', p_modelos: DA_AGENDA.map(m => m.nome), p_pendentes: 0 }]);
+  igual('e o resumo para o log', [r.ok, r.aprovados, r.aguardando, r.criados], [true, 11, 0, 0]);
+  verdade('pergunta à Meta pela conta que o banco deu, com a chave do salão no cabeçalho',
+    M.de('GET', '/W1/message_templates').length === 1 && M.chamadas.every(c => c.auth === 'Bearer CHAVE-DO-SALAO'));
+  verdade('e a chave nunca na URL', M.chamadas.every(c => !c.u.toString().includes('CHAVE')));
+  verdade('o resumo que vai para o log não leva a chave', !/CHAVE/.test(JSON.stringify(r)));
+  verdade('a vez é pedida um salão por vez',
+    B.chamadas[0][0] === 'whatsapp_para_conferir' && B.chamadas[0][1].p_limite === 1);
+}
+{
+  const B = bancoDeMentira(NA_HORA);
+  const emAnalise = ['agendapro_pacote_agenda', 'agendapro_crediario_atraso'];
+  const M = metaDeMentira({ 'GET /W1/message_templates':
+    aprovadosNaMeta(DA_AGENDA, m => emAnalise.includes(m.nome) ? { status: 'PENDING' } : {}) });
+  await conferirUmSalao({ rpc: B.rpc, meta: M.meta });
+  igual('duas ainda em análise: valem as 9 aprovadas, e o banco sabe que faltam 2',
+    [B.gravou()[0].p_modelos.length, B.gravou()[0].p_pendentes], [9, 2]);
+}
+{
+  const B = bancoDeMentira(NA_HORA);
+  const criados = [];
+  const M = metaDeMentira({
+    'GET /W1/message_templates': aprovadosNaMeta(DA_AGENDA.filter(m => m.nome !== 'agendapro_remarcado')),
+    'POST /W1/message_templates': (c) => { criados.push(c.corpo.name); return [200, { id: 'T', status: 'PENDING', category: 'UTILITY' }]; },
+  });
+  const r = await conferirUmSalao({ rpc: B.rpc, meta: M.meta });
+  igual('a que sumiu da conta do salão é criada de novo, e fica em análise',
+    [criados, r.criados, B.gravou()[0].p_modelos.length, B.gravou()[0].p_pendentes], [['agendapro_remarcado'], 1, 10, 1]);
+}
+{
+  const B = bancoDeMentira([{ ...NA_HORA[0], restaurante: true }]);
+  const M = metaDeMentira({ 'GET /W1/message_templates': aprovadosNaMeta(modelosPara({ restaurante: true })) });
+  const r = await conferirUmSalao({ rpc: B.rpc, meta: M.meta });
+  igual('o restaurante confere os 15 (os de pedido também)', [r.aprovados, B.gravou()[0].p_modelos.length], [15, 15]);
+}
+{
+  const B = bancoDeMentira(NA_HORA);
+  const M = metaDeMentira({ 'GET /W1/message_templates': [401, { error: { code: 190, message: 'Error validating access token' } }] });
+  const r = await conferirUmSalao({ rpc: B.rpc, meta: M.meta });
+  igual('a chave caiu (o dono tirou o acesso): o banco grava o erro, e tudo sai pelo AgendaPro',
+    B.gravou(), [{ p_salao: SALAO, p_waba: 'W1', p_modelos: [], p_erro_codigo: '190', p_erro: 'Error validating access token' }]);
+  igual('e o resumo diz que a conexão caiu', [r.ok, r.caiu, r.codigo], [false, true, '190']);
+}
+{
+  const B = bancoDeMentira(NA_HORA);
+  const M = metaDeMentira({ 'GET /W1/message_templates': 'rede' });
+  const r = await conferirUmSalao({ rpc: B.rpc, meta: M.meta });
+  igual('a Meta não respondeu: nada muda no banco (tenta na próxima vez)', [B.gravou().length, r.ok, r.caiu], [0, false, false]);
+}
+{
+  const B = bancoDeMentira(NA_HORA);
+  const M = metaDeMentira({ 'GET /W1/message_templates': [500, { error: { code: 2, message: 'Service temporarily unavailable' } }] });
+  const r = await conferirUmSalao({ rpc: B.rpc, meta: M.meta });
+  igual('a Meta fora do ar: também não muda nada', [B.gravou().length, r.codigo], [0, '2']);
+}
+{
+  const B = bancoDeMentira(NA_HORA);
+  const quebrada = { modelosDaConta: async () => { throw new Error('quebrou'); } };
+  const r = await conferirUmSalao({ rpc: B.rpc, meta: quebrada });
+  igual('a conferência que explode não derruba o worker', [B.gravou().length, r.ok, r.codigo], [0, false, 'rede']);
+}
+{
+  const conferir = ler('supabase/functions/enviar-notificacoes/conferir.js');
+  verdade('a conferência do servidor é a MESMA do painel (importa o meta.js, não tem cópia)',
+    /import \{[^}]*sincronizarModelos[^}]*\} from '\.\.\/conectar-whatsapp\/meta\.js';/.test(conferir)
+    && !/message_templates/.test(conferir));
+  const worker = ler('supabase/functions/enviar-notificacoes/index.ts');
+  const fila = worker.indexOf("rpc('notificacao_proxima'");
+  const conf = worker.indexOf('conferirUmSalao({');
+  verdade('o worker confere DEPOIS da fila (as mensagens vêm antes)', fila > 0 && conf > fila);
+  verdade('e só com folga no relógio', /if \(Date\.now\(\) < ate - \d[\d_]*\) \{\s*try \{\s*conferiu = await conferirUmSalao/.test(worker));
+  verdade('sem a chave do app (listar e criar modelos usa a chave do salão)',
+    /criarMeta\(\{ versao: META_VERSAO \}\)/.test(worker) && !/META_APP_SECRET/.test(worker.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')));
 }
 
 console.log(`\n${passou} passaram, ${falhou} falharam`);

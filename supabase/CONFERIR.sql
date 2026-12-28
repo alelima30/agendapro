@@ -1390,6 +1390,27 @@ with conferencia(ordem, item, veredito, detalhe) as (
                 or has_table_privilege('anon', 'public.sinal_pix', 'select')
               then 'cole a parte 2 de novo (66_pix_sinal)' else '' end
   union all
+  /* O servidor confere sozinho as aprovações da Meta (67): sem ele, as
+     mensagens do salão só passam a sair pelo número dele quando alguém abre
+     a aba Notificações. As duas funções são só do worker (levam a chave). */
+  select 85, 'WhatsApp do salão conferido pelo servidor',
+         case when to_regprocedure('public.whatsapp_para_conferir(int)') is null
+                or to_regprocedure('public.whatsapp_conferencia_gravar(uuid,text,text[],int,text,text)') is null
+                or has_function_privilege('authenticated', 'public.whatsapp_para_conferir(int)', 'execute')
+                or has_function_privilege('anon', 'public.whatsapp_para_conferir(int)', 'execute')
+                or has_function_privilege('authenticated', 'public.whatsapp_conferencia_gravar(uuid,text,text[],int,text,text)', 'execute')
+                or not has_function_privilege('service_role', 'public.whatsapp_para_conferir(int)', 'execute')
+                or not has_function_privilege('service_role', 'public.whatsapp_conferencia_gravar(uuid,text,text[],int,text,text)', 'execute')
+              then 'FALTA' else 'certo' end,
+         case when to_regprocedure('public.whatsapp_para_conferir(int)') is null
+                or to_regprocedure('public.whatsapp_conferencia_gravar(uuid,text,text[],int,text,text)') is null
+                or has_function_privilege('authenticated', 'public.whatsapp_para_conferir(int)', 'execute')
+                or has_function_privilege('anon', 'public.whatsapp_para_conferir(int)', 'execute')
+                or has_function_privilege('authenticated', 'public.whatsapp_conferencia_gravar(uuid,text,text[],int,text,text)', 'execute')
+                or not has_function_privilege('service_role', 'public.whatsapp_para_conferir(int)', 'execute')
+                or not has_function_privilege('service_role', 'public.whatsapp_conferencia_gravar(uuid,text,text[],int,text,text)', 'execute')
+              then 'cole a parte 2 de novo (67_whatsapp_conferir)' else '' end
+  union all
   /* O suporte por chamado (64): o botão Suporte do painel e a lista no admin.
      E a cliente do link fora: só a equipe abre chamado pelo salão. */
   select 82, 'Suporte por chamado',
